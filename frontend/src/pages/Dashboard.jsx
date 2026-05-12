@@ -17,17 +17,26 @@ import {
   Moon,
   Crown,
   Star,
-  Phone
+  Phone,
+  Lock,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { salesAPI, expensesAPI, inventoryAPI, customersAPI, profitAnalyticsAPI, notificationsAPI } from '../services/api';
 import FloatingChatbot from '../components/FloatingChatbot';
 import { useTheme } from '../contexts/ThemeContext';
+import { useAuth } from '../contexts/AuthContext';
 
 const Dashboard = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [passcodeError, setPasscodeError] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
   const [sales, setSales] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -42,14 +51,32 @@ const Dashboard = () => {
   const [recentActivities, setRecentActivities] = useState([]);
   const [frequentCustomers, setFrequentCustomers] = useState([]);
 
+  const handlePasscodeSubmit = (e) => {
+    e.preventDefault();
+    const correctPasscode = user?.inventory_passcode || "STAFF123";
+    if (passcode === correctPasscode) {
+      setIsAuthenticated(true);
+      setPasscodeError('');
+    } else {
+      setPasscodeError("Incorrect passcode. Access denied.");
+      setPasscode('');
+    }
+  };
+
   const handleQuickAction = (path) => {
     navigate(path);
   };
 
   useEffect(() => {
-    fetchAll();
-    fetchNotifications();
+    setLoading(false); // Hide initial loading spinner to show passcode form
   }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchAll();
+      fetchNotifications();
+    }
+  }, [isAuthenticated]);
 
   const fetchNotifications = async () => {
     try {
@@ -261,26 +288,28 @@ const Dashboard = () => {
   const totalInventoryValue = inventory.reduce((sum, i) => sum + (Number(i.stock_qty || 0) * Number(i.price_per_unit || 0)), 0);
   const basicProfit = totalSales - totalExpenses;
 
-  const actualProfit = (profitData && profitData.revenue > 0) ? profitData.netProfit : basicProfit;
-  const actualRevenue = (profitData && profitData.revenue > 0) ? profitData.revenue : totalSales;
-  const profitMargin = actualRevenue > 0 ? (actualProfit / actualRevenue * 100) : 0;
+  // Ensure all values are valid numbers
+  const actualProfit = Math.max(0, (profitData?.netProfit !== undefined) ? Number(profitData.netProfit) : basicProfit);
+  const actualRevenue = Math.max(0, (profitData?.revenue !== undefined) ? Number(profitData.revenue) : totalSales);
+  const profitMargin = actualRevenue > 0 ? ((actualProfit / actualRevenue) * 100) : 0;
+  const inventoryValueDisplay = (profitData?.inventoryValue !== undefined) ? Number(profitData.inventoryValue) : totalInventoryValue;
 
   const stats = [
     {
       name: t('dashboard.stats.netProfit'),
-      value: `₹${actualProfit.toLocaleString()}`,
+      value: `₹${Math.round(actualProfit).toLocaleString()}`,
       change: `${profitMargin.toFixed(1)}% MARGIN`,
       icon: TrendingUp
     },
     {
       name: t('dashboard.stats.totalRevenue'),
-      value: `₹${(profitData?.revenue || totalSales).toLocaleString()}`,
+      value: `₹${Math.round(actualRevenue).toLocaleString()}`,
       change: `${profitData?.salesCount || sales.length} SALES`,
       icon: DollarSign
     },
     {
       name: t('dashboard.stats.inventoryValue'),
-      value: `₹${(profitData?.inventoryValue || totalInventoryValue).toLocaleString()}`,
+      value: `₹${Math.round(inventoryValueDisplay).toLocaleString()}`,
       change: `${inventory.length} ITEMS`,
       icon: Package
     },
@@ -310,6 +339,65 @@ const Dashboard = () => {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="animate-spin rounded-full h-12 w-12 border-2 border-t-black border-r-black border-b-transparent border-l-transparent dark:border-t-white dark:border-r-white"></div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-neutral-50 to-neutral-100 dark:from-neutral-900 dark:to-neutral-800">
+        <div className="w-full max-w-md">
+          <div className="bg-white dark:bg-neutral-800 rounded-[2rem] p-8 shadow-xl border border-neutral-200 dark:border-neutral-700">
+            <div className="flex justify-center mb-6">
+              <div className="p-4 bg-neutral-100 dark:bg-neutral-700 rounded-2xl">
+                <Lock className="h-8 w-8 text-neutral-700 dark:text-neutral-300" />
+              </div>
+            </div>
+            
+            <h2 className="text-2xl font-black text-center mb-2">Dashboard Access</h2>
+            <p className="text-sm text-neutral-500 text-center mb-8">Enter your passcode to view dashboard metrics</p>
+
+            <form onSubmit={handlePasscodeSubmit} className="space-y-4">
+              <div className="relative">
+                <input
+                  type={showPasscode ? "text" : "password"}
+                  value={passcode}
+                  onChange={(e) => {
+                    setPasscode(e.target.value);
+                    setPasscodeError('');
+                  }}
+                  placeholder="Enter passcode"
+                  className="w-full px-4 py-3 pr-12 border-2 border-neutral-200 dark:border-neutral-600 rounded-xl focus:border-black dark:focus:border-white focus:outline-none dark:bg-neutral-700 dark:text-white transition-colors"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode(!showPasscode)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+                >
+                  {showPasscode ? (
+                    <EyeOff className="h-5 w-5" />
+                  ) : (
+                    <Eye className="h-5 w-5" />
+                  )}
+                </button>
+              </div>
+
+              {passcodeError && (
+                <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
+                  <p className="text-xs text-red-600 dark:text-red-400 font-semibold">{passcodeError}</p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full px-4 py-3 bg-black dark:bg-white text-white dark:text-black font-bold rounded-xl hover:opacity-90 transition-opacity"
+              >
+                Unlock Dashboard
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     );
   }
@@ -415,7 +503,7 @@ const Dashboard = () => {
               <p className="text-sm text-neutral-500 font-medium">Performance overview across the last 7 days.</p>
             </div>
             <div className="hidden sm:block text-right">
-              <p className="text-3xl font-black">₹{(profitData?.revenue || totalSales).toLocaleString()}</p>
+              <p className="text-3xl font-black">₹{Math.round(actualRevenue).toLocaleString()}</p>
               <p className="text-xs text-neutral-500 uppercase tracking-widest font-bold">Total Payout</p>
             </div>
           </div>
@@ -470,19 +558,19 @@ const Dashboard = () => {
                     Profit Health
                   </p>
                   <p className="text-sm font-semibold text-gray-900 dark:text-white leading-snug">
-                    <span className="font-black">₹{actualProfit.toLocaleString()}</span> net · <span className="font-black">{profitMargin.toFixed(1)}%</span> margin
+                    <span className="font-black">₹{Math.round(actualProfit).toLocaleString()}</span> net · <span className="font-black">{profitMargin.toFixed(1)}%</span> margin
                   </p>
                 </div>
               </div>
 
               {/* Velocity Card */}
-              {profitData?.salesCount > 0 && (
+              {(profitData?.salesCount || sales.length) > 0 && (
                 <div className="rounded-2xl p-4 border bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-800/30 flex items-start gap-3">
                   <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-blue-500 text-white flex items-center justify-center text-sm">⚡</div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[10px] uppercase tracking-widest font-extrabold text-blue-600 dark:text-blue-400 mb-0.5">Sales Velocity</p>
                     <p className="text-sm font-semibold text-gray-900 dark:text-white leading-snug">
-                      <span className="font-black">{profitData.salesCount}</span> sales · <span className="font-black">₹{profitData.revenue?.toLocaleString()}</span> revenue
+                      <span className="font-black">{profitData?.salesCount || sales.length}</span> sales · <span className="font-black">₹{Math.round(actualRevenue).toLocaleString()}</span> revenue
                     </p>
                   </div>
                 </div>
