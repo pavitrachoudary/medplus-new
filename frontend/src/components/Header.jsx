@@ -17,13 +17,13 @@ const Header = ({ onMenuClick }) => {
   const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showLangMenu, setShowLangMenu] = useState(false);
-  
+
   const languages = [
     { code: 'en', name: 'English' },
     { code: 'hi', name: 'हिंदी' },
     { code: 'te', name: 'తెలుగు' }
   ];
-  
+
   const changeLanguage = (lng) => {
     i18n.changeLanguage(lng);
     setShowLangMenu(false);
@@ -95,9 +95,8 @@ const Header = ({ onMenuClick }) => {
                     <button
                       key={lang.code}
                       onClick={() => changeLanguage(lang.code)}
-                      className={`block w-full text-left px-4 py-2 text-sm transition-colors ${
-                        i18n.language === lang.code ? 'bg-black text-white dark:bg-white dark:text-black font-bold' : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                      }`}
+                      className={`block w-full text-left px-4 py-2 text-sm transition-colors ${i18n.language === lang.code ? 'bg-black text-white dark:bg-white dark:text-black font-bold' : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                        }`}
                     >
                       {lang.name}
                     </button>
@@ -105,7 +104,7 @@ const Header = ({ onMenuClick }) => {
                 </div>
               )}
             </div>
-            
+
             {/* Notifications */}
             <NotificationBell />
 
@@ -126,7 +125,7 @@ const Header = ({ onMenuClick }) => {
                 <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-neutral-900 rounded-xl shadow-2xl py-1 z-50 border border-neutral-200 dark:border-neutral-800 overflow-hidden">
                   <div className="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50">
                     <p className="text-sm font-bold text-black dark:text-white">{user?.name || 'Business Owner'}</p>
-                    <p className="text-[10px] uppercase font-bold tracking-widest text-neutral-500 mt-1">{user?.shop_name || 'Smart Kirana Shop'}</p>
+                    <p className="text-[10px] uppercase font-bold tracking-widest text-neutral-500 mt-1">{user?.shop_name || 'Medical Store'}</p>
                   </div>
                   <button
                     onClick={handleProfileSettings}

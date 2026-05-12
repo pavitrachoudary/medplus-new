@@ -6,8 +6,6 @@
 const aiService = require('../services/aiService');
 const Inventory = require('../models/Inventory');
 const Sale = require('../models/Sale');
-const Customer = require('../models/Customer');
-const Expense = require('../models/Expense');
 
 const aiControllerAdvanced = {
   /**
@@ -16,7 +14,7 @@ const aiControllerAdvanced = {
   getAIStatus: async (req, res) => {
     try {
       const config = aiService.isConfigured();
-      
+
       res.status(200).json({
         success: true,
         message: 'AI service status',
@@ -68,27 +66,22 @@ const aiControllerAdvanced = {
       }
 
       // Fetch business context
-      const [inventory, sales, customers, expenses] = await Promise.all([
+      const [inventory, sales] = await Promise.all([
         Inventory.find({ user_id: userId }),
-        Sale.find({ user_id: userId }),
-        Customer.find({ user_id: userId }),
-        Expense.find({ user_id: userId })
+        Sale.find({ user_id: userId })
       ]);
 
       // Calculate today's data
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       const todaySales = sales.filter(s => new Date(s.createdAt) >= today);
-      const todayExpenses = expenses.filter(e => new Date(e.createdAt) >= today);
-      
+
       const businessContext = {
         inventoryCount: inventory.length,
         salesToday: todaySales.reduce((sum, s) => sum + s.total_amount, 0),
         salesCount: todaySales.length,
-        expensesToday: todayExpenses.reduce((sum, e) => sum + e.amount, 0),
-        lowStockItems: inventory.filter(i => i.stock_qty <= 5).length,
-        customersCount: customers.length
+        lowStockItems: inventory.filter(i => i.stock_qty <= 5).length
       };
 
       let aiResponse;
@@ -103,7 +96,7 @@ Use the business context to give personalized recommendations.
 Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
 
           aiResponse = await aiService.chatCompletion(message, systemPrompt, businessContext);
-          
+
           // Generate suggestions
           const suggestions = [
             'Show detailed analytics',
@@ -125,7 +118,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
           console.error('OpenAI failed, using fallback:', openaiError.message);
           // Fallback to rule-based
           aiResponse = await aiService.fallbackChat(message, businessContext);
-          
+
           res.status(200).json({
             success: true,
             message: 'AI response generated (fallback mode)',
@@ -141,7 +134,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       } else {
         // Use fallback rule-based system
         aiResponse = await aiService.fallbackChat(message, businessContext);
-        
+
         res.status(200).json({
           success: true,
           message: 'AI response generated',
@@ -172,11 +165,9 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       const userId = req.user._id;
 
       // Fetch all business data
-      const [inventory, sales, customers, expenses] = await Promise.all([
+      const [inventory, sales] = await Promise.all([
         Inventory.find({ user_id: userId }),
-        Sale.find({ user_id: userId }).limit(100).sort({ createdAt: -1 }),
-        Customer.find({ user_id: userId }),
-        Expense.find({ user_id: userId }).limit(100).sort({ createdAt: -1 })
+        Sale.find({ user_id: userId }).limit(100).sort({ createdAt: -1 })
       ]);
 
       const businessData = {
@@ -189,15 +180,6 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
           total: sales.length,
           totalRevenue: sales.reduce((sum, s) => sum + s.total_amount, 0),
           averageTransaction: sales.length > 0 ? sales.reduce((sum, s) => sum + s.total_amount, 0) / sales.length : 0
-        },
-        expenses: {
-          total: expenses.length,
-          totalAmount: expenses.reduce((sum, e) => sum + e.amount, 0),
-          categories: [...new Set(expenses.map(e => e.category))]
-        },
-        customers: {
-          total: customers.length,
-          withCredit: customers.filter(c => c.credit_balance > 0).length
         }
       };
 
@@ -206,7 +188,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       if (config.openai) {
         try {
           const analysis = await aiService.analyzeBusinessData(businessData);
-          
+
           res.status(200).json({
             success: true,
             message: 'Business insights generated',
@@ -222,7 +204,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
           console.error('AI analysis failed:', aiError.message);
           // Fallback to manual insights
           const insights = generateManualInsights(businessData);
-          
+
           res.status(200).json({
             success: true,
             message: 'Business insights generated (manual mode)',
@@ -236,7 +218,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       } else {
         // Manual insights
         const insights = generateManualInsights(businessData);
-        
+
         res.status(200).json({
           success: true,
           message: 'Business insights generated',
@@ -278,7 +260,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
         // Try DALL·E first
         try {
           const image = await aiService.generateImageWithDALLE(prompt);
-          
+
           res.status(200).json({
             success: true,
             message: 'Image generated successfully',
@@ -295,7 +277,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       } else if (config.imageGen) {
         // Try Stability AI
         const image = await aiService.generateImage(prompt, style);
-        
+
         res.status(200).json({
           success: true,
           message: 'Image generated successfully',
@@ -347,7 +329,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       }
 
       const audio = await aiService.textToSpeech(text, voiceId);
-      
+
       res.status(200).json({
         success: true,
         message: 'Audio generated successfully',
@@ -391,7 +373,7 @@ Keep responses under 200 words and always end with 2-3 follow-up suggestions.`;
       }
 
       const result = await aiService.speechToText(audioBuffer);
-      
+
       res.status(200).json({
         success: true,
         message: 'Transcription completed',
@@ -438,28 +420,6 @@ function generateManualInsights(businessData) {
     insights.push(`📊 Average transaction value: ₹${Math.round(businessData.sales.averageTransaction)}`);
   } else {
     recommendations.push('Start recording sales to track revenue and business performance');
-  }
-
-  // Expense insights
-  if (businessData.expenses.total > 0) {
-    insights.push(`💸 Total expenses: ₹${businessData.expenses.totalAmount.toLocaleString()} across ${businessData.expenses.categories.length} categories`);
-    
-    const profit = businessData.sales.totalRevenue - businessData.expenses.totalAmount;
-    if (profit > 0) {
-      insights.push(`✅ Current profit: ₹${profit.toLocaleString()}`);
-    } else {
-      alerts.push(`⚠️ Expenses (₹${businessData.expenses.totalAmount}) exceed revenue (₹${businessData.sales.totalRevenue})`);
-      recommendations.push('Review expenses and look for cost optimization opportunities');
-    }
-  }
-
-  // Customer insights
-  if (businessData.customers.total > 0) {
-    insights.push(`👥 Managing ${businessData.customers.total} customers`);
-    if (businessData.customers.withCredit > 0) {
-      alerts.push(`💳 ${businessData.customers.withCredit} customers have outstanding credit`);
-      recommendations.push('Follow up with customers having credit balances');
-    }
   }
 
   return { insights, recommendations, alerts };

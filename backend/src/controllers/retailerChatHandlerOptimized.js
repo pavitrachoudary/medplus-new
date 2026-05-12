@@ -9,7 +9,6 @@ const intentDetection = require('../services/intentDetectionService');
 const OpenAI = require('openai');
 const Sale = require('../models/Sale');
 const Inventory = require('../models/Inventory');
-const Expense = require('../models/Expense');
 const User = require('../models/User');
 
 const openai = new OpenAI({
@@ -127,34 +126,34 @@ const executeBusinessTool = async (userId, toolName, params = {}) => {
   switch (toolName) {
     case 'getTodaysProfit':
       return await businessTools.getTodaysProfit(userId);
-    
+
     case 'getLowStockItems':
       return await businessTools.getLowStockItems(userId, params.threshold);
-    
+
     case 'getTopSellingProducts':
       return await businessTools.getTopSellingProducts(userId, params.limit || 10, params.days || 30);
-    
+
     case 'getMonthlyRevenue':
       return await businessTools.getMonthlyRevenue(userId, params.year, params.month);
-    
+
     case 'getExpenseBreakdown':
       return await businessTools.getExpenseBreakdown(userId, params.days || 30);
-    
+
     case 'getInventorySummary':
       return await businessTools.getInventorySummary(userId);
-    
+
     case 'getPendingOrders':
       return await businessTools.getPendingOrders(userId);
-    
+
     case 'getBusinessOverview':
       return await businessTools.getBusinessOverview(userId);
-    
+
     case 'getFestivalDemandForecast':
       return await businessTools.getFestivalDemandForecast(userId);
-    
+
     case 'getUpcomingFestivals':
       return await businessTools.getUpcomingFestivals(params.count || 5);
-    
+
     default:
       throw new Error(`Unknown tool: ${toolName}`);
   }
@@ -288,7 +287,7 @@ const formatToolResultsFallback = (toolResults) => {
 const handleActionIntent = async (userId, intent, message, language) => {
   // Import the old handler for actions
   const { handleRetailerChat } = require('./retailerChatHandler');
-  
+
   // Delegate to old handler for actions
   // TODO: Optimize these actions in future iterations
   return await handleRetailerChat(userId, message, language);

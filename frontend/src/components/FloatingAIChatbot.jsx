@@ -236,7 +236,7 @@ const FloatingAIChatbot = () => {
                         <div>
                             <h3 className="font-bold text-lg">AI Assistant</h3>
                             <p className="text-xs opacity-70">
-                                {selectedRetailer ? selectedRetailer.shop_name : 'Smart Kirana'}
+                                {selectedRetailer ? selectedRetailer.shop_name : 'MediTrack'}
                             </p>
                         </div>
                     </div>

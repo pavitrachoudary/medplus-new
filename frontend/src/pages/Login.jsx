@@ -47,7 +47,7 @@ const Login = () => {
       const result = await login(formData);
 
       if (result.success) {
-        toast.success('Welcome back to Smart Kirana!');
+        toast.success('Welcome back to MediTrack!');
         navigate('/');
       } else {
         toast.error(result.message || 'Login failed. Please try again.');
@@ -65,9 +65,9 @@ const Login = () => {
       <div className="max-w-md w-full space-y-8">
         {/* Header */}
         <div className="text-center">
-          
+
           <h2 className="mt-6 text-3xl font-bold text-gray-900">
-            Welcome to Smart Kirana
+            Welcome to MediTrack
           </h2>
           <p className="mt-2 text-sm text-gray-600">
             Sign in to your AI-powered business assistant

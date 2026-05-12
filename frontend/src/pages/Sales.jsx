@@ -48,7 +48,7 @@ const Sales = () => {
         try {
             setLoading(true);
             // Get recent sales (last 30 days)
-            const response = await salesAPI.getSales({ 
+            const response = await salesAPI.getSales({
                 limit: 1000
             });
             if (response.success) {
@@ -88,7 +88,7 @@ const Sales = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
+
         // Validate all items have valid quantities
         const invalidItems = formData.items.filter(item => {
             // Check if quantity is empty or invalid
@@ -98,7 +98,7 @@ const Sales = () => {
             const qty = typeof item.quantity === 'string' ? parseFloat(item.quantity) : item.quantity;
             return isNaN(qty) || qty <= 0;
         });
-        
+
         if (invalidItems.length > 0) {
             toast.error('Please enter valid quantities for all items (must be greater than 0)', {
                 duration: 4000,
@@ -106,14 +106,14 @@ const Sales = () => {
             });
             return;
         }
-        
+
         // Ensure quantities are numbers before sending (convert and validate)
         const sanitizedFormData = {
             ...formData,
             items: formData.items.map(item => {
                 const qty = typeof item.quantity === 'string' ? parseFloat(item.quantity) : item.quantity;
                 const price = typeof item.price_per_unit === 'string' ? parseFloat(item.price_per_unit) : item.price_per_unit;
-                
+
                 return {
                     ...item,
                     quantity: Number(qty.toFixed(3)), // Normalize to 3 decimals
@@ -121,7 +121,7 @@ const Sales = () => {
                 };
             })
         };
-        
+
         try {
             if (editingSale) {
                 await salesAPI.updateSale(editingSale._id, sanitizedFormData);
@@ -177,19 +177,20 @@ const Sales = () => {
 
     const updateItem = (index, field, value) => {
         const newItems = [...formData.items];
-        
+
         // If item name is changed, auto-fill the price
         if (field === 'item_name') {
             const selectedItem = inventory.find(item => item.item_name === value);
             if (selectedItem) {
                 newItems[index].item_name = value;
-                newItems[index].price_per_unit = selectedItem.price_per_unit;
+                // Use selling_price, fallback to price_per_unit for backward compatibility
+                newItems[index].price_per_unit = selectedItem.selling_price || selectedItem.price_per_unit;
                 newItems[index].quantity = 1; // Reset quantity to 1
             }
         } else {
             newItems[index][field] = value;
         }
-        
+
         setFormData({ ...formData, items: newItems });
     };
 
@@ -213,10 +214,10 @@ const Sales = () => {
                 setCustomerInsights(response.data);
                 if (enableVoice && response.data.memory_score > 30 && response.data.name !== 'New Customer') {
                     try {
-                        const categories = response.data.bought_often.slice(0,2).map(i => i.item_name).join(' and ');
+                        const categories = response.data.bought_often.slice(0, 2).map(i => i.item_name).join(' and ');
                         const msg = new SpeechSynthesisUtterance(`Customer recognized: ${response.data.name}.`);
                         window.speechSynthesis.speak(msg);
-                    } catch(err) {}
+                    } catch (err) { }
                 }
             } else {
                 setCustomerInsights({ name: 'New Customer', phone: phone, memory_score: 0, bought_often: [], due_for_refill: [], try_this: [], combos: [] });
@@ -232,17 +233,17 @@ const Sales = () => {
         const val = e.target.value;
         setFormData({ ...formData, customer_phone: val });
         if (val.length >= 10) {
-             fetchCustomerInsights(val);
+            fetchCustomerInsights(val);
         } else {
-             setCustomerInsights(null);
-             setShowInsightsPanel(false);
+            setCustomerInsights(null);
+            setShowInsightsPanel(false);
         }
     };
 
     const addItemFromInsight = (insightItem) => {
         const newItem = {
             item_name: insightItem.item_name,
-            quantity: 1, 
+            quantity: 1,
             price_per_unit: insightItem.price || 0
         };
         let currentItems = [...formData.items];
@@ -264,7 +265,8 @@ const Sales = () => {
         const newItem = {
             item_name: inventoryItem.item_name,
             quantity: 1,
-            price_per_unit: inventoryItem.price_per_unit || inventoryItem.selling_price || 0,
+            // Use selling_price, fallback to price_per_unit for backward compatibility
+            price_per_unit: inventoryItem.selling_price || inventoryItem.price_per_unit || 0,
         };
         setFormData(prev => {
             const currentItems = [...prev.items];
@@ -288,9 +290,9 @@ const Sales = () => {
         return formData.items.reduce((total, item) => {
             const qty = typeof item.quantity === 'string' ? parseFloat(item.quantity) : item.quantity;
             const price = typeof item.price_per_unit === 'string' ? parseFloat(item.price_per_unit) : item.price_per_unit;
-            
+
             if (!qty || !price || isNaN(qty) || isNaN(price)) return total;
-            
+
             return total + (qty * price);
         }, 0);
     };
@@ -298,20 +300,20 @@ const Sales = () => {
     // Filter sales by payment method and date
     const getFilteredSales = () => {
         let filtered = sales;
-        
+
         // Payment filter
         if (paymentFilter !== 'All') {
             filtered = filtered.filter(sale => sale.payment_method === paymentFilter);
         }
-        
+
         // Date filter
         if (dateFilter !== 'All') {
             const now = new Date();
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            
+
             filtered = filtered.filter(sale => {
                 const saleDate = new Date(sale.createdAt);
-                
+
                 switch (dateFilter) {
                     case 'Today':
                         return saleDate >= today;
@@ -339,7 +341,7 @@ const Sales = () => {
                 }
             });
         }
-        
+
         return filtered;
     };
 
@@ -388,6 +390,7 @@ const Sales = () => {
     // Download Invoice/Bill for Customer
     const downloadInvoice = async (sale) => {
         try {
+            console.log('📄 Generating invoice for sale:', sale._id);
             toast.loading(t('sales.toast.generatingInvoice'), { id: 'invoice' });
 
             const invoiceElement = document.createElement('div');
@@ -402,7 +405,7 @@ const Sales = () => {
             const totalAmount = sale.total_amount || calculatedTotal;
 
             // Get current user/shop details (you can customize this)
-            const shopName = localStorage.getItem('shopName') || 'Biznova';
+            const shopName = localStorage.getItem('shopName') || 'Medical Store';
             const saleDate = new Date(sale.createdAt).toLocaleDateString('en-IN', {
                 day: '2-digit',
                 month: 'short',
@@ -477,33 +480,37 @@ const Sales = () => {
                 </div>
             `;
 
+            console.log('📄 Invoice HTML generated, creating PDF...');
+
             const opt = {
                 margin: [5, 5, 5, 5],
                 filename: `Bill_${sale._id.substring(0, 8).toUpperCase()}_${saleDate.replace(/\s/g, '_')}.pdf`,
                 image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { 
+                html2canvas: {
                     scale: 2,
                     useCORS: true,
                     backgroundColor: '#ffffff'
                 },
-                jsPDF: { 
-                    unit: 'mm', 
-                    format: 'a5', 
-                    orientation: 'portrait' 
+                jsPDF: {
+                    unit: 'mm',
+                    format: 'a5',
+                    orientation: 'portrait'
                 }
             };
 
             await html2pdf().set(opt).from(invoiceElement).save();
-            
-            toast.success(t('sales.toast.downloaded'), { 
+
+            console.log('✅ Invoice downloaded successfully');
+            toast.success(t('sales.toast.downloaded'), {
                 id: 'invoice',
-                duration: 3000 
+                duration: 3000
             });
         } catch (error) {
-            console.error('Error generating invoice:', error);
-            toast.error(t('sales.toast.error'), { 
+            console.error('❌ Error generating invoice:', error);
+            console.error('Error details:', error.message, error.stack);
+            toast.error('Failed to generate invoice: ' + error.message, {
                 id: 'invoice',
-                duration: 3000 
+                duration: 5000
             });
         }
     };
@@ -513,10 +520,10 @@ const Sales = () => {
         const element = document.createElement('div');
         element.style.padding = '20px';
         element.style.fontFamily = 'Arial, sans-serif';
-        
+
         const now = new Date().toLocaleDateString();
         const totalRevenue = filteredSales.reduce((sum, sale) => sum + (sale.total_amount || 0), 0);
-        
+
         element.innerHTML = `
             <div style="text-align: center; margin-bottom: 30px;">
                 <h1 style="color: #000000; margin-bottom: 10px;">Sales Report</h1>
@@ -583,13 +590,7 @@ const Sales = () => {
 
     return (
         <div className="space-y-6">
-            <Toaster 
-                position="top-right"
-                toastOptions={{
-                    duration: 10000,
-                }}
-            />
-            
+
             {/* Header */}
             <div className="flex justify-between items-center">
                 <div>
@@ -668,7 +669,7 @@ const Sales = () => {
                 <div className="flex justify-between items-center mb-4">
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Recent Sales</h2>
                     <div className="flex gap-2">
-                        <button 
+                        <button
                             onClick={() => setShowFilterModal(true)}
                             className="btn-secondary flex items-center gap-2"
                         >
@@ -680,7 +681,7 @@ const Sales = () => {
                                 </span>
                             )}
                         </button>
-                        <button 
+                        <button
                             onClick={exportSalesToPDF}
                             className="btn-secondary flex items-center gap-2"
                         >
@@ -721,86 +722,86 @@ const Sales = () => {
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                     {filteredSales.slice(0, itemsToShow).map((sale) => (
-                                    <tr key={sale._id}>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                            {new Date(sale.createdAt).toLocaleDateString()}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                            {sale.customer_name || 'Walk-in Customer'}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                            {sale.items?.length || 0} item(s)
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-black dark:text-white">
-                                            ₹{sale.total_amount?.toLocaleString() || 0}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                            {sale.payment_method}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                            <div className="flex gap-2">
-                                                <button 
-                                                    onClick={() => handleView(sale)}
-                                                    className="text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
-                                                    title="View Details"
-                                                >
-                                                    <Eye className="h-4 w-4" />
-                                                </button>
-                                                <button
-                                                    onClick={() => downloadInvoice(sale)}
-                                                    className="text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
-                                                    title="Download Invoice"
-                                                >
-                                                    <Download className="h-4 w-4" />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleEdit(sale)}
-                                                    className="text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
-                                                    title="Edit Sale"
-                                                >
-                                                    <Edit className="h-4 w-4" />
-                                                </button>
-                                                <button 
-                                                    onClick={() => handleDelete(sale._id)}
-                                                    className="text-neutral-400 hover:text-neutral-900 transition-colors"
-                                                    title="Delete Sale"
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    
-                    {/* Load More Button */}
-                    {filteredSales.length > itemsToShow && (
-                        <div className="mt-4 text-center">
-                            <button
-                                onClick={() => setItemsToShow(prev => prev + 15)}
-                                className="btn-secondary inline-flex items-center gap-2"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Load More ({filteredSales.length - itemsToShow} remaining)
-                            </button>
+                                        <tr key={sale._id}>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                {new Date(sale.createdAt).toLocaleDateString()}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                {sale.customer_name || 'Walk-in Customer'}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                {sale.items?.length || 0} item(s)
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-black dark:text-white">
+                                                ₹{sale.total_amount?.toLocaleString() || 0}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                {sale.payment_method}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={() => handleView(sale)}
+                                                        className="text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
+                                                        title="View Details"
+                                                    >
+                                                        <Eye className="h-4 w-4" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => downloadInvoice(sale)}
+                                                        className="text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
+                                                        title="Download Invoice"
+                                                    >
+                                                        <Download className="h-4 w-4" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleEdit(sale)}
+                                                        className="text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
+                                                        title="Edit Sale"
+                                                    >
+                                                        <Edit className="h-4 w-4" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDelete(sale._id)}
+                                                        className="text-neutral-400 hover:text-neutral-900 transition-colors"
+                                                        title="Delete Sale"
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
-                    )}
-                    
-                    {/* Show All Button (if more than 30 items) */}
-                    {filteredSales.length > 30 && itemsToShow < filteredSales.length && (
-                        <div className="mt-2 text-center">
-                            <button
-                                onClick={() => setItemsToShow(filteredSales.length)}
-                                className="text-sm text-black dark:text-white hover:text-black dark:text-white"
-                            >
-                                Show All {filteredSales.length} Items
-                            </button>
-                        </div>
-                    )}
-                </>
-            )}
+
+                        {/* Load More Button */}
+                        {filteredSales.length > itemsToShow && (
+                            <div className="mt-4 text-center">
+                                <button
+                                    onClick={() => setItemsToShow(prev => prev + 15)}
+                                    className="btn-secondary inline-flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Load More ({filteredSales.length - itemsToShow} remaining)
+                                </button>
+                            </div>
+                        )}
+
+                        {/* Show All Button (if more than 30 items) */}
+                        {filteredSales.length > 30 && itemsToShow < filteredSales.length && (
+                            <div className="mt-2 text-center">
+                                <button
+                                    onClick={() => setItemsToShow(filteredSales.length)}
+                                    className="text-sm text-black dark:text-white hover:text-black dark:text-white"
+                                >
+                                    Show All {filteredSales.length} Items
+                                </button>
+                            </div>
+                        )}
+                    </>
+                )}
             </div>
 
             {/* Camera Scanner Modal */}
@@ -818,347 +819,345 @@ const Sales = () => {
                     <div className={`relative top-5 mx-auto p-5 border border-gray-200 dark:border-gray-700 shadow-lg rounded-md bg-white dark:bg-gray-800 transition-all duration-300 max-h-[95vh] overflow-y-auto ${showInsightsPanel ? 'w-11/12 lg:w-[95%] xl:w-[90%]' : 'w-11/12 md:w-3/4 lg:w-1/2'}`}>
                         <div className="mt-3 flex flex-col lg:flex-row gap-8">
                             <div className="flex-1 min-w-0">
-                            <div className="flex justify-between items-center mb-4">
-                                <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-                                    {editingSale ? 'Edit Sale' : 'New Sale'}
-                                </h3>
-                                <div className="flex items-center gap-2">
-                                    {/* Camera Scanner button */}
-                                    {!editingSale && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowScanner(true)}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold transition-all"
-                                            title="Scan barcode to add item"
-                                        >
-                                            <Camera className="h-3.5 w-3.5" />
-                                            Scan
-                                        </button>
-                                    )}
-                                    <button
-                                        onClick={() => {
-                                            setShowModal(false);
-                                            setEditingSale(null);
-                                            setCustomerInsights(null);
-                                            setShowInsightsPanel(false);
-                                            setFormData({
-                                                items: [{ item_name: '', quantity: 1, price_per_unit: 0 }],
-                                                payment_method: 'Cash',
-                                                customer_phone: '',
-                                                customer_name: ''
-                                            });
-                                        }}
-                                        className="text-gray-400 hover:text-gray-600"
-                                    >
-                                        ×
-                                    </button>
-                                </div>
-                            </div>
-
-                            <form onSubmit={handleSubmit} className="space-y-4">
-                                {/* Customer Information */}
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-white">Customer Name</label>
-                                        <input
-                                            type="text"
-                                            value={formData.customer_name}
-                                            onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })}
-                                            className="input-field"
-                                            placeholder="Customer name"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-white">Customer Phone</label>
-                                        <input
-                                            type="tel"
-                                            value={formData.customer_phone}
-                                            onChange={handlePhoneChange}
-                                            className="input-field"
-                                            placeholder="Phone number"
-                                        />
-                                    </div>
-                                </div>
-
-                                {/* Items */}
-                                <div>
-                                    <div className="flex justify-between items-center mb-2">
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-white">Items</label>
-                                        <button
-                                            type="button"
-                                            onClick={addItem}
-                                            className="text-sm text-black dark:text-white hover:text-black dark:text-white"
-                                        >
-                                            + Add Item
-                                        </button>
-                                    </div>
-                                    {formData.items.map((item, index) => (
-                                        <div key={index} className="grid grid-cols-12 gap-2 mb-2">
-                                            <div className="col-span-5">
-                                                <select
-                                                    value={item.item_name}
-                                                    onChange={(e) => updateItem(index, 'item_name', e.target.value)}
-                                                    className="input-field"
-                                                    required
-                                                >
-                                                    <option value="">Select item...</option>
-                                                    {inventory.map((invItem) => (
-                                                        <option key={invItem._id} value={invItem.item_name}>
-                                                            {invItem.item_name} (Stock: {invItem.stock_qty} {invItem.unit || ''})
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div className="col-span-2">
-                                                <input
-                                                    type="number"
-                                                    value={item.quantity}
-                                                    onChange={(e) => {
-                                                        const value = e.target.value;
-                                                        // Allow empty string during typing, otherwise parse as number
-                                                        if (value === '') {
-                                                            updateItem(index, 'quantity', '');
-                                                        } else {
-                                                            const qty = parseFloat(value);
-                                                            updateItem(index, 'quantity', isNaN(qty) ? '' : qty);
-                                                        }
-                                                    }}
-                                                    className="input-field"
-                                                    placeholder="Qty"
-                                                    min="0.001"
-                                                    step="0.001"
-                                                    required
-                                                    disabled={!item.item_name}
-                                                />
-                                                {item.item_name && (
-                                                    <p className="text-xs text-gray-500 mt-1">
-                                                        Available: {getAvailableQuantity(item.item_name)} {inventory.find(inv => inv.item_name === item.item_name)?.unit || ''}
-                                                    </p>
-                                                )}
-                                            </div>
-                                            <div className="col-span-3">
-                                                <input
-                                                    type="number"
-                                                    value={item.price_per_unit}
-                                                    onChange={(e) => updateItem(index, 'price_per_unit', parseFloat(e.target.value) || 0)}
-                                                    className="input-field"
-                                                    placeholder="Selling Price"
-                                                    min="0"
-                                                    step="0.01"
-                                                    required
-                                                />
-                                            </div>
-                                            <div className="col-span-1">
-                                                <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                                    ₹{(() => {
-                                                        const qty = typeof item.quantity === 'string' ? parseFloat(item.quantity) : item.quantity;
-                                                        const price = typeof item.price_per_unit === 'string' ? parseFloat(item.price_per_unit) : item.price_per_unit;
-                                                        if (!qty || !price || isNaN(qty) || isNaN(price)) return '0';
-                                                        return (qty * price).toLocaleString();
-                                                    })()}
-                                                </span>
-                                            </div>
-                                            <div className="col-span-1">
-                                                {formData.items.length > 1 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeItem(index)}
-                                                        className="text-red-600 hover:text-red-800"
-                                                    >
-                                                        ×
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                {/* Payment Method */}
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 dark:text-white">Payment Method</label>
-                                    <select
-                                        value={formData.payment_method}
-                                        onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
-                                        className="input-field"
-                                    >
-                                        <option value="Cash">Cash</option>
-                                        <option value="UPI">UPI</option>
-                                        <option value="Credit">Credit</option>
-                                    </select>
-                                </div>
-
-                                {/* Total Summary */}
-                                <div className="bg-black dark:bg-white text-white dark:text-black dark:text-black   p-4 rounded-lg border border-green-200 dark:border-green-800">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-lg font-medium text-gray-900 dark:text-gray-100">Total Amount:</span>
-                                        <span className="text-2xl font-bold text-green-600 dark:text-green-400">₹{calculateTotal().toLocaleString()}</span>
-                                    </div>
-                                </div>
-
-                                {/* Actions */}
-                                <div className="flex justify-end gap-3 pt-4">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowModal(false);
-                                            setEditingSale(null);
-                                            setCustomerInsights(null);
-                                            setShowInsightsPanel(false);
-                                        }}
-                                        className="btn-secondary"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button type="submit" className="btn-primary">
-                                        {editingSale ? 'Update Sale' : 'Create Sale'}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                        {/* Right Panel - Customer Intelligence */}
-                        {showInsightsPanel && (
-                            <div className="lg:w-[45%] xl:w-[40%] border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-gray-700 pt-6 lg:pt-0 lg:pl-8 flex flex-col relative animate-fade-in">
-                                <div className="sticky top-0 bg-white dark:bg-gray-800 z-10 pb-4 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
-                                    <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                                        <Cpu className="h-5 w-5 text-indigo-500" />
-                                        Customer Intelligence
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="text-lg font-medium text-gray-900 dark:text-white">
+                                        {editingSale ? 'Edit Sale' : 'New Sale'}
                                     </h3>
-                                    <button type="button" onClick={() => setEnableVoice(!enableVoice)} className={`p-2 rounded-full transition-colors ${enableVoice ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700'}`}>
-                                        <Volume2 className="h-4 w-4" />
-                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        {/* Camera Scanner button */}
+                                        {!editingSale && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowScanner(true)}
+                                                className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold transition-all"
+                                                title="Scan barcode to add item"
+                                            >
+                                                <Camera className="h-3.5 w-3.5" />
+                                                Scan
+                                            </button>
+                                        )}
+                                        <button
+                                            onClick={() => {
+                                                setShowModal(false);
+                                                setEditingSale(null);
+                                                setCustomerInsights(null);
+                                                setShowInsightsPanel(false);
+                                                setFormData({
+                                                    items: [{ item_name: '', quantity: 1, price_per_unit: 0 }],
+                                                    payment_method: 'Cash',
+                                                    customer_phone: '',
+                                                    customer_name: ''
+                                                });
+                                            }}
+                                            className="text-gray-400 hover:text-gray-600"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
                                 </div>
-                                
-                                {isInsightsLoading ? (
-                                    <div className="flex flex-col items-center justify-center p-12 h-full text-gray-500">
-                                        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600 mb-4"></div>
-                                        <p>Running Neural Heuristics...</p>
-                                    </div>
-                                ) : customerInsights && (
-                                    <div className="space-y-6 mt-4 overflow-y-auto pb-8 pr-2 custom-scrollbar">
-                                        <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl p-5 text-white shadow-md relative overflow-hidden">
-                                            <div className="absolute top-0 right-0 p-4 opacity-20"><UserCheck className="h-24 w-24" /></div>
-                                            <div className="relative z-10">
-                                                <h4 className="text-xl font-bold mb-1">{customerInsights.name}</h4>
-                                                <p className="text-indigo-100 text-sm mb-4">{customerInsights.phone}</p>
-                                                
-                                                <div className="flex justify-between items-end">
-                                                    <div>
-                                                        <p className="text-xs text-indigo-200 uppercase tracking-wider">Total Spend</p>
-                                                        <p className="text-2xl font-bold">₹{customerInsights.total_spend?.toLocaleString()}</p>
-                                                    </div>
-                                                    <div className="text-right">
-                                                        <p className="text-xs text-indigo-200 uppercase tracking-wider mb-1">Memory Score</p>
-                                                        <div className="flex items-center justify-end gap-2">
-                                                            <div className="w-16 bg-white/20 rounded-full h-2">
-                                                                <div className="bg-green-400 h-2 rounded-full" style={{width: `${customerInsights.memory_score}%`}}></div>
-                                                            </div>
-                                                            <span className="font-bold">{customerInsights.memory_score}/100</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
+
+                                <form onSubmit={handleSubmit} className="space-y-4">
+                                    {/* Customer Information */}
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 dark:text-white">Customer Name</label>
+                                            <input
+                                                type="text"
+                                                value={formData.customer_name}
+                                                onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })}
+                                                className="input-field"
+                                                placeholder="Customer name"
+                                            />
                                         </div>
-                                        
-                                        <div className="space-y-5">
-                                            {customerInsights.due_for_refill?.length > 0 && (
-                                                <div className="bg-red-50 dark:bg-red-900/10 rounded-lg p-4 border border-red-100 dark:border-red-900/30">
-                                                    <h5 className="text-sm font-bold text-red-800 dark:text-red-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-                                                        <RefreshCw className="h-4 w-4" /> Due for Refill
-                                                    </h5>
-                                                    <div className="space-y-2">
-                                                        {customerInsights.due_for_refill.map((item, idx) => (
-                                                            <div key={idx} className="flex justify-between items-center bg-white dark:bg-gray-800 p-2.5 rounded-md shadow-sm border border-gray-100 dark:border-gray-700">
-                                                                <div className="flex-1 min-w-0 pr-2">
-                                                                    <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
-                                                                    <p className="text-xs text-red-600 dark:text-red-400">{item.days_overdue} days overdue • ₹{item.price}</p>
-                                                                </div>
-                                                                <button type="button" onClick={() => addItemFromInsight(item)} className="p-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-md hover:bg-indigo-100 transition-colors">
-                                                                    <PlusCircle className="h-5 w-5" />
-                                                                </button>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-                                            
-                                            {customerInsights.bought_often?.length > 0 && (
-                                                <div className="bg-blue-50 dark:bg-blue-900/10 rounded-lg p-4 border border-blue-100 dark:border-blue-900/30">
-                                                    <h5 className="text-sm font-bold text-blue-800 dark:text-blue-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-                                                        <Zap className="h-4 w-4" /> Bought Often
-                                                    </h5>
-                                                    <div className="space-y-2">
-                                                        {customerInsights.bought_often.map((item, idx) => (
-                                                            <div key={idx} className="flex justify-between items-center bg-white dark:bg-gray-800 p-2.5 rounded-md shadow-sm border border-gray-100 dark:border-gray-700">
-                                                                <div className="flex-1 min-w-0 pr-2">
-                                                                    <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
-                                                                    <p className="text-xs text-gray-500 dark:text-gray-400">{item.frequency} times • ₹{item.price}</p>
-                                                                </div>
-                                                                <button type="button" onClick={() => addItemFromInsight(item)} className="p-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-md hover:bg-indigo-100 transition-colors">
-                                                                    <PlusCircle className="h-5 w-5" />
-                                                                </button>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                {customerInsights.combos?.length > 0 && (
-                                                    <div className="bg-amber-50 dark:bg-amber-900/10 rounded-lg p-3 border border-amber-100 dark:border-amber-900/30">
-                                                        <h5 className="text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                                            <Zap className="h-3.5 w-3.5" /> Freq. Combo
-                                                        </h5>
-                                                        <div className="space-y-2">
-                                                            {customerInsights.combos.map((item, idx) => (
-                                                                <div key={idx} className="flex justify-between items-center">
-                                                                    <div className="flex-1 min-w-0">
-                                                                        <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
-                                                                        <div className="flex gap-2 items-center">
-                                                                            <p className="text-[10px] text-gray-500">₹{item.price}</p>
-                                                                            {item.bought_with && <p className="text-[9px] text-amber-600 bg-amber-100 dark:bg-amber-900/50 px-1 rounded truncate max-w-[120px]">w/ {item.bought_with}</p>}
-                                                                        </div>
-                                                                    </div>
-                                                                    <button type="button" onClick={() => addItemFromInsight(item)} className="text-indigo-600 hover:text-indigo-800">
-                                                                        <PlusCircle className="h-4 w-4" />
-                                                                    </button>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {customerInsights.try_this?.length > 0 && (
-                                                    <div className="bg-emerald-50 dark:bg-emerald-900/10 rounded-lg p-3 border border-emerald-100 dark:border-emerald-900/30">
-                                                        <h5 className="text-xs font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                                            <Star className="h-3.5 w-3.5" /> Premium Picks
-                                                        </h5>
-                                                        <div className="space-y-2">
-                                                            {customerInsights.try_this.map((item, idx) => (
-                                                                <div key={idx} className="flex justify-between items-center">
-                                                                    <div className="flex-1 min-w-0">
-                                                                        <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
-                                                                        <div className="flex gap-2 items-center">
-                                                                            <p className="text-[10px] text-gray-500">₹{item.price}</p>
-                                                                            {item.reason && <p className="text-[9px] text-emerald-600 bg-emerald-100 dark:bg-emerald-900/50 px-1 rounded truncate max-w-[120px]">{item.reason}</p>}
-                                                                        </div>
-                                                                    </div>
-                                                                    <button type="button" onClick={() => addItemFromInsight(item)} className="text-indigo-600 hover:text-indigo-800">
-                                                                        <PlusCircle className="h-4 w-4" />
-                                                                    </button>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 dark:text-white">Customer Phone</label>
+                                            <input
+                                                type="tel"
+                                                value={formData.customer_phone}
+                                                onChange={handlePhoneChange}
+                                                className="input-field"
+                                                placeholder="Phone number"
+                                            />
                                         </div>
                                     </div>
-                                )}
+
+                                    {/* Items */}
+                                    <div>
+                                        <div className="flex justify-between items-center mb-2">
+                                            <label className="block text-sm font-medium text-gray-700 dark:text-white">Items</label>
+                                            <button
+                                                type="button"
+                                                onClick={addItem}
+                                                className="text-sm text-black dark:text-white hover:text-black dark:text-white"
+                                            >
+                                                + Add Item
+                                            </button>
+                                        </div>
+                                        {formData.items.map((item, index) => (
+                                            <div key={index} className="grid grid-cols-12 gap-2 mb-2">
+                                                <div className="col-span-5">
+                                                    <select
+                                                        value={item.item_name}
+                                                        onChange={(e) => updateItem(index, 'item_name', e.target.value)}
+                                                        className="input-field"
+                                                        required
+                                                    >
+                                                        <option value="">Select item...</option>
+                                                        {inventory.map((invItem) => (
+                                                            <option key={invItem._id} value={invItem.item_name}>
+                                                                {invItem.item_name} (Stock: {invItem.stock_qty} {invItem.unit || ''})
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="col-span-2">
+                                                    <input
+                                                        type="number"
+                                                        value={item.quantity}
+                                                        onChange={(e) => {
+                                                            const value = e.target.value;
+                                                            // Allow empty string during typing, otherwise parse as number
+                                                            if (value === '') {
+                                                                updateItem(index, 'quantity', '');
+                                                            } else {
+                                                                const qty = parseFloat(value);
+                                                                updateItem(index, 'quantity', isNaN(qty) ? '' : qty);
+                                                            }
+                                                        }}
+                                                        className="input-field"
+                                                        placeholder="Qty"
+                                                        min="0.001"
+                                                        step="0.001"
+                                                        required
+                                                        disabled={!item.item_name}
+                                                    />
+                                                    {item.item_name && (
+                                                        <p className="text-xs text-gray-500 mt-1">
+                                                            Available: {getAvailableQuantity(item.item_name)} {inventory.find(inv => inv.item_name === item.item_name)?.unit || ''}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <div className="col-span-3">
+                                                    <input
+                                                        type="number"
+                                                        value={item.price_per_unit}
+                                                        className="input-field bg-gray-100 dark:bg-gray-700 cursor-not-allowed"
+                                                        placeholder="Selling Price"
+                                                        readOnly
+                                                        disabled
+                                                    />
+                                                </div>
+                                                <div className="col-span-1">
+                                                    <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                                        ₹{(() => {
+                                                            const qty = typeof item.quantity === 'string' ? parseFloat(item.quantity) : item.quantity;
+                                                            const price = typeof item.price_per_unit === 'string' ? parseFloat(item.price_per_unit) : item.price_per_unit;
+                                                            if (!qty || !price || isNaN(qty) || isNaN(price)) return '0';
+                                                            return (qty * price).toLocaleString();
+                                                        })()}
+                                                    </span>
+                                                </div>
+                                                <div className="col-span-1">
+                                                    {formData.items.length > 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeItem(index)}
+                                                            className="text-red-600 hover:text-red-800"
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* Payment Method */}
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-white">Payment Method</label>
+                                        <select
+                                            value={formData.payment_method}
+                                            onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
+                                            className="input-field"
+                                        >
+                                            <option value="Cash">Cash</option>
+                                            <option value="UPI">UPI</option>
+                                            <option value="Credit">Credit</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Total Summary */}
+                                    <div className="bg-black dark:bg-white text-white dark:text-black dark:text-black   p-4 rounded-lg border border-green-200 dark:border-green-800">
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-lg font-medium text-gray-900 dark:text-gray-100">Total Amount:</span>
+                                            <span className="text-2xl font-bold text-green-600 dark:text-green-400">₹{calculateTotal().toLocaleString()}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Actions */}
+                                    <div className="flex justify-end gap-3 pt-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowModal(false);
+                                                setEditingSale(null);
+                                                setCustomerInsights(null);
+                                                setShowInsightsPanel(false);
+                                            }}
+                                            className="btn-secondary"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button type="submit" className="btn-primary">
+                                            {editingSale ? 'Update Sale' : 'Create Sale'}
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
-                        )}
+                            {/* Right Panel - Customer Intelligence */}
+                            {showInsightsPanel && (
+                                <div className="lg:w-[45%] xl:w-[40%] border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-gray-700 pt-6 lg:pt-0 lg:pl-8 flex flex-col relative animate-fade-in">
+                                    <div className="sticky top-0 bg-white dark:bg-gray-800 z-10 pb-4 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
+                                        <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                            <Cpu className="h-5 w-5 text-indigo-500" />
+                                            Customer Intelligence
+                                        </h3>
+                                        <button type="button" onClick={() => setEnableVoice(!enableVoice)} className={`p-2 rounded-full transition-colors ${enableVoice ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700'}`}>
+                                            <Volume2 className="h-4 w-4" />
+                                        </button>
+                                    </div>
+
+                                    {isInsightsLoading ? (
+                                        <div className="flex flex-col items-center justify-center p-12 h-full text-gray-500">
+                                            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600 mb-4"></div>
+                                            <p>Running Neural Heuristics...</p>
+                                        </div>
+                                    ) : customerInsights && (
+                                        <div className="space-y-6 mt-4 overflow-y-auto pb-8 pr-2 custom-scrollbar">
+                                            <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl p-5 text-white shadow-md relative overflow-hidden">
+                                                <div className="absolute top-0 right-0 p-4 opacity-20"><UserCheck className="h-24 w-24" /></div>
+                                                <div className="relative z-10">
+                                                    <h4 className="text-xl font-bold mb-1">{customerInsights.name}</h4>
+                                                    <p className="text-indigo-100 text-sm mb-4">{customerInsights.phone}</p>
+
+                                                    <div className="flex justify-between items-end">
+                                                        <div>
+                                                            <p className="text-xs text-indigo-200 uppercase tracking-wider">Total Spend</p>
+                                                            <p className="text-2xl font-bold">₹{customerInsights.total_spend?.toLocaleString()}</p>
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <p className="text-xs text-indigo-200 uppercase tracking-wider mb-1">Memory Score</p>
+                                                            <div className="flex items-center justify-end gap-2">
+                                                                <div className="w-16 bg-white/20 rounded-full h-2">
+                                                                    <div className="bg-green-400 h-2 rounded-full" style={{ width: `${customerInsights.memory_score}%` }}></div>
+                                                                </div>
+                                                                <span className="font-bold">{customerInsights.memory_score}/100</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-5">
+                                                {customerInsights.due_for_refill?.length > 0 && (
+                                                    <div className="bg-red-50 dark:bg-red-900/10 rounded-lg p-4 border border-red-100 dark:border-red-900/30">
+                                                        <h5 className="text-sm font-bold text-red-800 dark:text-red-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                                            <RefreshCw className="h-4 w-4" /> Due for Refill
+                                                        </h5>
+                                                        <div className="space-y-2">
+                                                            {customerInsights.due_for_refill.map((item, idx) => (
+                                                                <div key={idx} className="flex justify-between items-center bg-white dark:bg-gray-800 p-2.5 rounded-md shadow-sm border border-gray-100 dark:border-gray-700">
+                                                                    <div className="flex-1 min-w-0 pr-2">
+                                                                        <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
+                                                                        <p className="text-xs text-red-600 dark:text-red-400">{item.days_overdue} days overdue • ₹{item.price}</p>
+                                                                    </div>
+                                                                    <button type="button" onClick={() => addItemFromInsight(item)} className="p-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-md hover:bg-indigo-100 transition-colors">
+                                                                        <PlusCircle className="h-5 w-5" />
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {customerInsights.bought_often?.length > 0 && (
+                                                    <div className="bg-blue-50 dark:bg-blue-900/10 rounded-lg p-4 border border-blue-100 dark:border-blue-900/30">
+                                                        <h5 className="text-sm font-bold text-blue-800 dark:text-blue-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                                            <Zap className="h-4 w-4" /> Bought Often
+                                                        </h5>
+                                                        <div className="space-y-2">
+                                                            {customerInsights.bought_often.map((item, idx) => (
+                                                                <div key={idx} className="flex justify-between items-center bg-white dark:bg-gray-800 p-2.5 rounded-md shadow-sm border border-gray-100 dark:border-gray-700">
+                                                                    <div className="flex-1 min-w-0 pr-2">
+                                                                        <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
+                                                                        <p className="text-xs text-gray-500 dark:text-gray-400">{item.frequency} times • ₹{item.price}</p>
+                                                                    </div>
+                                                                    <button type="button" onClick={() => addItemFromInsight(item)} className="p-1.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-md hover:bg-indigo-100 transition-colors">
+                                                                        <PlusCircle className="h-5 w-5" />
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                    {customerInsights.combos?.length > 0 && (
+                                                        <div className="bg-amber-50 dark:bg-amber-900/10 rounded-lg p-3 border border-amber-100 dark:border-amber-900/30">
+                                                            <h5 className="text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                                                <Zap className="h-3.5 w-3.5" /> Freq. Combo
+                                                            </h5>
+                                                            <div className="space-y-2">
+                                                                {customerInsights.combos.map((item, idx) => (
+                                                                    <div key={idx} className="flex justify-between items-center">
+                                                                        <div className="flex-1 min-w-0">
+                                                                            <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
+                                                                            <div className="flex gap-2 items-center">
+                                                                                <p className="text-[10px] text-gray-500">₹{item.price}</p>
+                                                                                {item.bought_with && <p className="text-[9px] text-amber-600 bg-amber-100 dark:bg-amber-900/50 px-1 rounded truncate max-w-[120px]">w/ {item.bought_with}</p>}
+                                                                            </div>
+                                                                        </div>
+                                                                        <button type="button" onClick={() => addItemFromInsight(item)} className="text-indigo-600 hover:text-indigo-800">
+                                                                            <PlusCircle className="h-4 w-4" />
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {customerInsights.try_this?.length > 0 && (
+                                                        <div className="bg-emerald-50 dark:bg-emerald-900/10 rounded-lg p-3 border border-emerald-100 dark:border-emerald-900/30">
+                                                            <h5 className="text-xs font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                                                <Star className="h-3.5 w-3.5" /> Premium Picks
+                                                            </h5>
+                                                            <div className="space-y-2">
+                                                                {customerInsights.try_this.map((item, idx) => (
+                                                                    <div key={idx} className="flex justify-between items-center">
+                                                                        <div className="flex-1 min-w-0">
+                                                                            <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
+                                                                            <div className="flex gap-2 items-center">
+                                                                                <p className="text-[10px] text-gray-500">₹{item.price}</p>
+                                                                                {item.reason && <p className="text-[9px] text-emerald-600 bg-emerald-100 dark:bg-emerald-900/50 px-1 rounded truncate max-w-[120px]">{item.reason}</p>}
+                                                                            </div>
+                                                                        </div>
+                                                                        <button type="button" onClick={() => addItemFromInsight(item)} className="text-indigo-600 hover:text-indigo-800">
+                                                                            <PlusCircle className="h-4 w-4" />
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
-            </div>
             )}
 
             {/* Filter Modal */}
@@ -1345,14 +1344,7 @@ const Sales = () => {
                                         <span className="text-sm font-medium text-gray-600">Revenue:</span>
                                         <span className="text-base font-semibold text-green-600">₹{viewingSale.total_amount?.toLocaleString()}</span>
                                     </div>
-                                    <div className="flex justify-between items-center mb-2">
-                                        <span className="text-sm font-medium text-gray-600">COGS:</span>
-                                        <span className="text-base font-semibold text-red-600">₹{viewingSale.total_cogs?.toLocaleString() || 0}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-base font-bold text-gray-900">Gross Profit:</span>
-                                        <span className="text-lg font-bold text-black dark:text-white">₹{viewingSale.gross_profit?.toLocaleString() || 0}</span>
-                                    </div>
+
                                 </div>
 
                                 <button

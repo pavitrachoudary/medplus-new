@@ -1,16 +1,19 @@
 const Sale = require('../models/Sale');
 const Inventory = require('../models/Inventory');
-const Expense = require('../models/Expense');
 const User = require('../models/User');
-const CustomerRequest = require('../models/CustomerRequest');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { normalize, isValidQuantity } = require('../utils/quantityHelper');
 const healthScoreService = require('../services/healthScoreService');
 const festivalForecastService = require('../services/festivalForecastService');
 
 // Initialize Gemini
+if (!process.env.GEMINI_API_KEY) {
+    console.error('❌ GEMINI_API_KEY is not set in environment variables');
+}
+
+// Initialize Gemini without apiVersion parameter (not supported)
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-const model = genAI.getGenerativeModel({ 
+const model = genAI.getGenerativeModel({
     model: 'gemini-2.5-flash',
     generationConfig: {
         responseMimeType: "application/json",
@@ -22,7 +25,7 @@ const conversationHistory = new Map(); // Store last 5 messages per user
 
 /**
  * Enhanced Retailer Business Assistant
- * Handles: Sales/Billing, Inventory Management, Expense Tracking, Business Insights, Analytics
+ * Handles: Sales/Billing, Inventory Management, Business Insights, Analytics
  */
 const handleRetailerChat = async (userId, message, language) => {
     try {
@@ -82,20 +85,18 @@ const getBusinessData = async (userId) => {
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
-        
+
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
-        
+
         const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
         const startOfWeek = new Date(today);
         startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
 
         // Fetch data with date-based queries for better performance
-        const [inventory, allSales, allExpenses, customerRequests, retailer, healthScore, festivalForecast] = await Promise.all([
+        const [inventory, allSales, retailer, healthScore, festivalForecast] = await Promise.all([
             Inventory.find({ user_id: userId }),
             Sale.find({ user_id: userId }).sort({ date: -1 }),
-            Expense.find({ user_id: userId }).sort({ date: -1 }),
-            CustomerRequest.find({ retailer_id: userId }).sort({ createdAt: -1 }).limit(5),
             User.findById(userId),
             healthScoreService.calculateHealthScore(userId),
             festivalForecastService.getFestivalDemandForecast(userId)
@@ -115,34 +116,18 @@ const getBusinessData = async (userId) => {
         const weeklySales = allSales.filter(s => new Date(s.date) >= startOfWeek);
         const monthlySales = allSales.filter(s => new Date(s.date) >= startOfMonth);
 
-        // Filter expenses by date ranges using 'date' field
-        const todayExpenses = allExpenses.filter(e => {
-            const expenseDate = new Date(e.date);
-            return expenseDate >= today && expenseDate < tomorrow;
-        });
-
-        const yesterdayExpenses = allExpenses.filter(e => {
-            const expenseDate = new Date(e.date);
-            return expenseDate >= yesterday && expenseDate < today;
-        });
-
-        const monthlyExpenses = allExpenses.filter(e => new Date(e.date) >= startOfMonth);
-
         // Calculate totals
         const totalRevenue = allSales.reduce((sum, s) => sum + s.total_amount, 0);
         const totalCogs = allSales.reduce((sum, s) => sum + (s.total_cogs || 0), 0);
-        const totalExpenses = allExpenses.reduce((sum, e) => sum + e.amount, 0);
-        const netProfit = totalRevenue - totalCogs - totalExpenses;
+        const netProfit = totalRevenue - totalCogs;
 
         const todayRevenue = todaySales.reduce((sum, s) => sum + s.total_amount, 0);
         const todayCogs = todaySales.reduce((sum, s) => sum + (s.total_cogs || 0), 0);
-        const todayExpensesTotal = todayExpenses.reduce((sum, e) => sum + e.amount, 0);
-        const todayProfit = todayRevenue - todayCogs - todayExpensesTotal;
+        const todayProfit = todayRevenue - todayCogs;
 
         const yesterdayRevenue = yesterdaySales.reduce((sum, s) => sum + s.total_amount, 0);
         const yesterdayCogs = yesterdaySales.reduce((sum, s) => sum + (s.total_cogs || 0), 0);
-        const yesterdayExpensesTotal = yesterdayExpenses.reduce((sum, e) => sum + e.amount, 0);
-        const yesterdayProfit = yesterdayRevenue - yesterdayCogs - yesterdayExpensesTotal;
+        const yesterdayProfit = yesterdayRevenue - yesterdayCogs;
 
         const lowStockItems = inventory.filter(item => item.stock_qty <= (item.min_stock_level || 5));
         const outOfStockItems = inventory.filter(item => item.stock_qty <= 0);
@@ -150,34 +135,27 @@ const getBusinessData = async (userId) => {
         return {
             inventory: inventory.slice(0, 100), // Increase visibility to 100 items for better accuracy
             sales: allSales.slice(0, 50), // Return recent sales for context
-            expenses: allExpenses.slice(0, 50), // Return recent expenses for context
-            customerRequests,
             retailer,
             healthScore,
             festivalForecast,
             metrics: {
                 totalRevenue,
                 totalCogs,
-                totalExpenses,
                 netProfit,
                 grossProfit: totalRevenue - totalCogs,
                 profitMargin: totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(2) : 0,
                 todayRevenue,
                 todayCogs,
-                todayExpenses: todayExpensesTotal,
                 todayProfit,
                 todaySalesCount: todaySales.length,
                 yesterdayRevenue,
                 yesterdayCogs,
-                yesterdayExpenses: yesterdayExpensesTotal,
                 yesterdayProfit,
                 yesterdaySalesCount: yesterdaySales.length,
                 weeklyRevenue: weeklySales.reduce((sum, s) => sum + s.total_amount, 0),
                 monthlyRevenue: monthlySales.reduce((sum, s) => sum + s.total_amount, 0),
-                monthlyExpenses: monthlyExpenses.reduce((sum, e) => sum + e.amount, 0),
                 lowStockCount: lowStockItems.length,
-                outOfStockCount: outOfStockItems.length,
-                pendingOrders: customerRequests.filter(r => r.status === 'pending').length
+                outOfStockCount: outOfStockItems.length
             },
             lowStockItems,
             outOfStockItems
@@ -315,22 +293,43 @@ const parseMessageFallback = (message) => {
         }
     }
 
-    // Sales patterns
-    if (lowerMessage.includes('bill') || lowerMessage.includes('sale') || lowerMessage.includes('sell')) {
-        return {
-            action: "clarify",
-            missing: ["items", "quantities", "customer_name"],
-            response: "To create a sale, please specify: items to sell, quantities, and customer name (optional). Example: 'Bill 2 chocolates for John'"
-        };
-    }
+    // Sales patterns - Enhanced to parse simple billing commands
+    if (lowerMessage.includes('bill') || lowerMessage.includes('sale') || lowerMessage.includes('sell') || lowerMessage.includes('make a bill')) {
+        // Try to extract quantity and item name
+        // Patterns: "bill 3 dolo 650", "make a bill for 3 dolo 650", "sell 2 paracetamol"
+        const patterns = [
+            /(?:bill|sale|sell|make a bill for?)\s+(\d+)\s+(.+?)(?:\s+for|\s+to|$)/i,
+            /(\d+)\s+(.+?)(?:\s+bill|\s+sale|$)/i
+        ];
 
-    // Expense patterns
-    if (lowerMessage.includes('expense') || lowerMessage.includes('cost') || lowerMessage.includes('spent')) {
-        return {
-            action: "clarify",
-            missing: ["description", "amount", "category"],
-            response: "To add an expense, I need: description, amount, and category. Example: 'Add expense: Office rent ₹5000, category Rent'"
-        };
+        let quantity, itemName;
+        for (const pattern of patterns) {
+            const match = message.match(pattern);
+            if (match) {
+                quantity = parseInt(match[1]);
+                itemName = match[2].trim();
+                break;
+            }
+        }
+
+        if (quantity && itemName) {
+            return {
+                action: "create_sale",
+                items: [{
+                    item_name: itemName,
+                    quantity: quantity,
+                    price_per_unit: 0 // Will be filled from inventory
+                }],
+                customer_name: "Walk-in Customer",
+                payment_method: "Cash"
+            };
+        } else {
+            return {
+                action: "clarify",
+                missing: ["items", "quantities"],
+                response: "To create a sale, please specify quantity and item name. Example: 'Bill 3 dolo 650' or 'Sell 2 paracetamol'"
+            };
+        }
     }
 
     // Insights patterns
@@ -353,19 +352,19 @@ const addToConversationHistory = (userId, userMessage, assistantMessage) => {
     if (!conversationHistory.has(key)) {
         conversationHistory.set(key, []);
     }
-    
+
     const history = conversationHistory.get(key);
     history.push({
         user: userMessage,
         assistant: assistantMessage,
         timestamp: new Date()
     });
-    
+
     // Keep only last 5 conversations
     if (history.length > 5) {
         history.shift();
     }
-    
+
     conversationHistory.set(key, history);
 };
 
@@ -417,27 +416,23 @@ CURRENT BUSINESS STATUS:
 📊 FINANCIAL METRICS:
 - Total Revenue: ₹${businessData.metrics.totalRevenue}
 - Total COGS: ₹${businessData.metrics.totalCogs}
-- Total Expenses: ₹${businessData.metrics.totalExpenses}
 - Net Profit: ₹${businessData.metrics.netProfit}
 - Profit Margin: ${businessData.metrics.profitMargin}%
 
 📅 TODAY'S PERFORMANCE:
 - Revenue: ₹${businessData.metrics.todayRevenue}
 - COGS: ₹${businessData.metrics.todayCogs}
-- Expenses: ₹${businessData.metrics.todayExpenses}
 - Profit: ₹${businessData.metrics.todayProfit}
 - Sales Count: ${businessData.metrics.todaySalesCount}
 
 📅 YESTERDAY'S PERFORMANCE:
 - Revenue: ₹${businessData.metrics.yesterdayRevenue}
 - COGS: ₹${businessData.metrics.yesterdayCogs}
-- Expenses: ₹${businessData.metrics.yesterdayExpenses}
 - Profit: ₹${businessData.metrics.yesterdayProfit}
 - Sales Count: ${businessData.metrics.yesterdaySalesCount}
 
 📆 MONTHLY PERFORMANCE:
 - Revenue: ₹${businessData.metrics.monthlyRevenue}
-- Expenses: ₹${businessData.metrics.monthlyExpenses}
 
 📦 INVENTORY STATUS (${businessData.inventory.length} items):
 ${businessData.inventory.slice(0, 15).map(item =>
@@ -455,11 +450,6 @@ ${businessData.sales.slice(0, 5).map(sale =>
         `₹${sale.total_amount} - ${sale.items?.length || 0} items (${new Date(sale.createdAt).toLocaleDateString()})`
     ).join('\n')}
 
-💸 RECENT EXPENSES (${businessData.expenses.length}):
-${businessData.expenses.slice(0, 5).map(expense =>
-        `₹${expense.amount} - ${expense.description} (${expense.category})`
-    ).join('\n')}
-
 🏨 BUSINESS HEALTH:
 - Health Score: ${businessData.healthScore.score}/100
 - Status: ${businessData.healthScore.status}
@@ -469,8 +459,6 @@ ${businessData.expenses.slice(0, 5).map(expense =>
 - Next Festival: ${businessData.festivalForecast.festival_name || 'None'}
 - Demand: ${businessData.festivalForecast.demand_level || 'Normal'}
 - Stock Suggestions: ${businessData.festivalForecast.forecast_items?.slice(0, 3).map(i => i.item_name).join(', ') || 'None'}
-
-📋 PENDING ORDERS: ${businessData.metrics.pendingOrders}
 
 DETERMINE THE ACTION AND RESPOND WITH JSON:
 
@@ -484,18 +472,15 @@ FOR ADDING INVENTORY:
 FOR UPDATING INVENTORY:
 {"action": "update_inventory", "item_name": "exact_name", "quantity": number, "price_per_unit": number}
 
-FOR ADDING EXPENSE:
-{"action": "add_expense", "description": "description", "amount": number, "category": "Rent|Utilities|Supplies|Marketing|Transportation|Equipment|Maintenance|Insurance|Professional Services|Other", "is_sales_expense": boolean}
-
 FOR BUSINESS INSIGHTS/ANALYTICS (when user asks about sales, profit, inventory status, etc.):
-{"action": "insights", "type": "sales|inventory|expenses|profit|overview", "response": "MUST be in ${languageName} with specific numbers from business data above. Be conversational and helpful, not generic. Use ₹ symbol."}
+{"action": "insights", "type": "sales|inventory|profit|overview", "response": "MUST be in ${languageName} with specific numbers from business data above. Be conversational and helpful, not generic. Use ₹ symbol."}
 
 CRITICAL FOR INSIGHTS:
 - If user asks about today's or yesterday's sales/profit, use the EXACT numbers from TODAY'S/YESTERDAY'S PERFORMANCE sections above.
 - PROACTIVELY MENTION HEALTH SCORE: When summarizing the business or giving an overview, always mention the Health Score (e.g., "Your Business Health is 85/100 (Excellent)!") and give AT LEAST ONE tip from the tips list.
 - FESTIVAL ALERTS: If a festival is imminent (months_away <= 1), proactively warn the user: "With ${businessData.festivalForecast.festival_name} coming up soon, I recommend stocking up on ${businessData.festivalForecast.forecast_items?.slice(0, 3).map(i => i.item_name).join(', ')}."
 - If today's revenue is 0, DO NOT just say "0 sales". Say "You haven't made any sales today yet. Your current top items in stock are [list 3 items with prices]." 
-- If asking about profit, show REAL numbers: "Today's profit is ₹X (Revenue ₹Y - Expenses ₹Z)".
+- If asking about profit, show REAL numbers: "Today's profit is ₹X (Revenue ₹Y - COGS ₹Z)".
 - If asking about inventory, list ACTUAL items with their EXACT stock levels.
 - ALWAYS compare with yesterday if relevant: "This is [better/worse] than yesterday's profit of ₹A".
 - Be specific, helpful, and actionable - NOT generic.
@@ -539,7 +524,7 @@ Return ONLY valid JSON, no markdown or extra text.
 
         return {
             action: "help",
-            response: "I can help you with sales, inventory management, expense tracking, and business insights. What would you like to do?"
+            response: "I can help you with sales, inventory management, and business insights. What would you like to do?"
         };
     }
 };
@@ -560,8 +545,6 @@ const executeAction = async (userId, aiResponse, businessData, originalMessage, 
                 return await addInventoryItem(userId, aiResponse);
             case 'update_inventory':
                 return await updateInventoryItem(userId, aiResponse, businessData);
-            case 'add_expense':
-                return await addExpense(userId, aiResponse);
             case 'insights':
                 const insightsResult = await generateBusinessInsights(aiResponse, businessData);
                 // Remove asterisks from insights response
@@ -576,7 +559,7 @@ const executeAction = async (userId, aiResponse, businessData, originalMessage, 
                     data: { type: 'clarification_needed', missing_fields: aiResponse.missing }
                 };
             default:
-                const defaultMessage = aiResponse.response || "I can help you with sales, inventory, expenses, and business insights. What would you like to do?";
+                const defaultMessage = aiResponse.response || "I can help you with sales, inventory, and business insights. What would you like to do?";
                 return {
                     success: true,
                     message: defaultMessage.replace(/\*\*/g, '').replace(/\*/g, ''),
@@ -600,10 +583,10 @@ const handleConfirmation = async (userId) => {
     console.log(`🔍 handleConfirmation called for userId: ${userId}`);
     console.log(`🔍 Looking for key: retailer_${userId}`);
     console.log(`🔍 Available keys:`, Array.from(pendingOrders.keys()));
-    
+
     const pendingOperation = pendingOrders.get(`retailer_${userId}`);
     console.log(`🔍 Found pending operation:`, !!pendingOperation);
-    
+
     if (!pendingOperation) {
         return {
             success: false,
@@ -617,8 +600,6 @@ const handleConfirmation = async (userId) => {
             return await confirmSale(userId, pendingOperation);
         case 'inventory':
             return await confirmInventoryAdd(userId, pendingOperation);
-        case 'expense':
-            return await confirmExpense(userId, pendingOperation);
         default:
             pendingOrders.delete(`retailer_${userId}`);
             return {
@@ -871,9 +852,9 @@ const confirmSale = async (userId, pendingSale) => {
 
         // Language-specific success messages
         const messages = {
-            'en': `✅ Sale completed successfully!\n\n📋 Bill #${sale._id.toString().slice(-6).toUpperCase()}\n💰 Total: ₹${pendingSale.totalAmount}\n📈 Profit: ₹${pendingSale.grossProfit}\n🏪 ${retailer?.shop_name || 'Store'}\n📅 ${new Date().toLocaleString()}`,
-            'hi': `✅ बिक्री सफलतापूर्वक पूर्ण हुई!\n\n📋 बिल #${sale._id.toString().slice(-6).toUpperCase()}\n💰 कुल: ₹${pendingSale.totalAmount}\n📈 लाभ: ₹${pendingSale.grossProfit}\n🏪 ${retailer?.shop_name || 'स्टोर'}\n📅 ${new Date().toLocaleString()}`,
-            'te': `✅ అమ్మకం విజయవంతంగా పూర్తయింది!\n\n📋 బిల్ #${sale._id.toString().slice(-6).toUpperCase()}\n💰 మొత్తం: ₹${pendingSale.totalAmount}\n📈 లాభం: ₹${pendingSale.grossProfit}\n🏪 ${retailer?.shop_name || 'స్టోర్'}\n📅 ${new Date().toLocaleString()}`
+            'en': `✅ Sale completed successfully!\n\n📋 Bill #${sale._id.toString().slice(-6).toUpperCase()}\n\n💰 Total: ₹${pendingSale.totalAmount}\n\n🏪 ${retailer?.shop_name || 'Store'}\n\n📅 ${new Date().toLocaleString()}`,
+            'hi': `✅ बिक्री सफलतापूर्वक पूर्ण हुई!\n\n📋 बिल #${sale._id.toString().slice(-6).toUpperCase()}\n\n💰 कुल: ₹${pendingSale.totalAmount}\n\n🏪 ${retailer?.shop_name || 'स्टोर'}\n\n📅 ${new Date().toLocaleString()}`,
+            'te': `✅ అమ్మకం విజయవంతంగా పూర్తయింది!\n\n📋 బిల్ #${sale._id.toString().slice(-6).toUpperCase()}\n\n💰 మొత్తం: ₹${pendingSale.totalAmount}\n\n🏪 ${retailer?.shop_name || 'స్టోర్'}\n\n📅 ${new Date().toLocaleString()}`
         };
 
         return {
@@ -1131,90 +1112,6 @@ const confirmInventoryAdd = async (userId, pendingOperation) => {
 /**
  * Add expense with enhanced categorization - Creates preview first
  */
-const addExpense = async (userId, data) => {
-    try {
-        // Validate required fields
-        if (!data.description || !data.amount) {
-            return {
-                success: false,
-                message: "Please provide expense description and amount. For example: 'Add expense: Electricity bill ₹2000'",
-                data: null
-            };
-        }
-
-        // Create expense preview
-        const expenseType = data.is_sales_expense ? '🎯 Sales-related' : '🏢 Operating';
-        const category = data.category || 'Other';
-
-        // Store pending expense
-        const pendingExpense = {
-            type: 'expense',
-            userId,
-            description: data.description,
-            amount: data.amount,
-            category: category,
-            is_sales_expense: data.is_sales_expense || false,
-            timestamp: Date.now()
-        };
-
-        pendingOrders.set(`retailer_${userId}`, pendingExpense);
-
-        return {
-            success: true,
-            message: `📋 Expense Preview:\n\n💸 ${data.description}\n💰 Amount: ₹${data.amount}\n📂 Category: ${category}\n🏷️ Type: ${expenseType}\n📅 Date: ${new Date().toLocaleDateString()}\n\nReply 'yes' to confirm this expense.`,
-            data: { 
-                type: 'expense_preview', 
-                description: data.description,
-                amount: data.amount,
-                category: category,
-                is_sales_expense: data.is_sales_expense || false,
-                expense_type: expenseType
-            }
-        };
-    } catch (error) {
-        console.error('Add expense error:', error);
-        return {
-            success: false,
-            message: `Error adding expense: ${error.message}`,
-            data: null
-        };
-    }
-};
-
-/**
- * Confirm expense addition
- */
-const confirmExpense = async (userId, pendingOperation) => {
-    try {
-        const newExpense = new Expense({
-            user_id: userId,
-            description: pendingOperation.description,
-            amount: pendingOperation.amount,
-            category: pendingOperation.category,
-            is_sales_expense: pendingOperation.is_sales_expense,
-            date: new Date()
-        });
-
-        await newExpense.save();
-        pendingOrders.delete(`retailer_${userId}`);
-
-        const expenseType = newExpense.is_sales_expense ? '🎯 Sales-related' : '🏢 Operating';
-
-        return {
-            success: true,
-            message: `✅ Expense added successfully!\n\n💸 ${newExpense.description}\n💰 Amount: ₹${newExpense.amount}\n📂 Category: ${newExpense.category}\n🏷️ Type: ${expenseType}\n📅 Date: ${new Date().toLocaleDateString()}`,
-            data: { type: 'expense_added', expense: newExpense }
-        };
-    } catch (error) {
-        console.error('Confirm expense error:', error);
-        return {
-            success: false,
-            message: "Error adding expense. Please try again.",
-            data: null
-        };
-    }
-};
-
 /**
  * Generate comprehensive business insights
  */
@@ -1228,9 +1125,6 @@ const generateBusinessInsights = async (aiResponse, businessData) => {
                 break;
             case 'inventory':
                 insightMessage = generateInventoryInsights(businessData);
-                break;
-            case 'expenses':
-                insightMessage = generateExpenseInsights(businessData);
                 break;
             case 'profit':
                 insightMessage = generateProfitInsights(businessData);
@@ -1267,7 +1161,7 @@ const generateSalesInsights = (businessData) => {
     const { metrics, sales } = businessData;
 
     let insights = `### 📊 Sales Insights\n\n`;
-    
+
     insights += `| Metric | Value |\n`;
     insights += `| :--- | :--- |\n`;
     insights += `| **Total Revenue** | ₹${metrics.totalRevenue.toLocaleString()} |\n`;
@@ -1327,7 +1221,7 @@ const generateInventoryInsights = (businessData) => {
     const { inventory, lowStockItems, outOfStockItems, metrics } = businessData;
 
     let insights = `### 📦 Inventory Insights\n\n`;
-    
+
     insights += `| Metric | Count |\n`;
     insights += `| :--- | :--- |\n`;
     insights += `| **Total Items** | ${inventory.length} |\n`;
@@ -1365,62 +1259,23 @@ const generateInventoryInsights = (businessData) => {
     return insights;
 };
 
-const generateExpenseInsights = (businessData) => {
-    const { expenses, metrics } = businessData;
-
-    let insights = `### 💸 Expense Insights\n\n`;
-    
-    insights += `| Metric | Amount |\n`;
-    insights += `| :--- | :--- |\n`;
-    insights += `| **Total Expenses** | ₹${metrics.totalExpenses.toLocaleString()} |\n`;
-    insights += `| **Today's Expenses** | ₹${metrics.todayExpenses.toLocaleString()} |\n`;
-    insights += `| **Monthly Expenses** | ₹${metrics.monthlyExpenses.toLocaleString()} |\n\n`;
-
-    if (expenses.length > 0) {
-        const categoryExpenses = {};
-        expenses.forEach(expense => {
-            if (!categoryExpenses[expense.category]) {
-                categoryExpenses[expense.category] = 0;
-            }
-            categoryExpenses[expense.category] += expense.amount;
-        });
-
-        const topCategories = Object.entries(categoryExpenses)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 5);
-
-        insights += `#### 📊 Category Breakdown\n\n`;
-        insights += `| Category | Amount | Share |\n`;
-        insights += `| :--- | :--- | :--- |\n`;
-        topCategories.forEach(([category, amount]) => {
-            const percentage = ((amount / metrics.totalExpenses) * 100).toFixed(1);
-            insights += `| ${category} | ₹${amount.toLocaleString()} | ${percentage}% |\n`;
-        });
-        insights += `\n`;
-    }
-
-    return insights;
-};
-
 const generateProfitInsights = (businessData) => {
     const { metrics } = businessData;
 
     let insights = `### 📈 Profit Analysis\n\n`;
-    
+
     insights += `| Financial Stat | Amount |\n`;
     insights += `| :--- | :--- |\n`;
     insights += `| **Total Revenue** | ₹${metrics.totalRevenue.toLocaleString()} |\n`;
     insights += `| **Total COGS** | ₹${metrics.totalCogs.toLocaleString()} |\n`;
-    insights += `| **Total Expenses** | ₹${metrics.totalExpenses.toLocaleString()} |\n`;
     insights += `| **Gross Profit** | ₹${metrics.grossProfit.toLocaleString()} |\n`;
     insights += `| **Net Profit** | **₹${metrics.netProfit.toLocaleString()}** |\n`;
     insights += `| **Profit Margin** | ${metrics.profitMargin}% |\n\n`;
-    
+
     insights += `#### 📅 Today's Breakdown\n\n`;
     insights += `* **Revenue:** ₹${metrics.todayRevenue.toLocaleString()}\n`;
-    insights += `* **Expenses:** ₹${metrics.todayExpenses.toLocaleString()}\n`;
     insights += `* **Net Profit:** ₹${metrics.todayProfit.toLocaleString()}\n\n`;
-    
+
     // Comparison
     const profitDiff = metrics.todayProfit - metrics.yesterdayProfit;
     if (metrics.yesterdayProfit !== 0) {
@@ -1450,13 +1305,13 @@ const generateFestivalInsights = (businessData) => {
     }
 
     let insights = `### 🎊 Festival Planning: ${festivalForecast.festival_name}\n\n`;
-    
+
     insights += `> **Status:** ${festivalForecast.is_imminent ? '🔥 URGENT' : '⏳ Approaching'} | **Demand:** ${festivalForecast.demand_level}\n\n`;
 
     insights += `#### 📦 Recommended Stocking Actions\n\n`;
     insights += `| Item | Stock | Confidence | Recommended Action |\n`;
     insights += `| :--- | :--- | :--- | :--- |\n`;
-    
+
     festivalForecast.forecast_items.forEach(item => {
         insights += `| ${item.item_name} | ${item.current_stock} | ${item.confidence} | ${item.action} |\n`;
     });

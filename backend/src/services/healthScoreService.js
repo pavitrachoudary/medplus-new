@@ -6,7 +6,6 @@
 
 const Sale = require('../models/Sale');
 const Inventory = require('../models/Inventory');
-const Expense = require('../models/Expense');
 
 class HealthScoreService {
     /**
@@ -21,10 +20,9 @@ class HealthScoreService {
             sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
             // Fetch required data
-            const [inventory, sales, expenses] = await Promise.all([
+            const [inventory, sales] = await Promise.all([
                 Inventory.find({ user_id: userId }),
-                Sale.find({ user_id: userId, createdAt: { $gte: sevenDaysAgo } }),
-                Expense.find({ user_id: userId, createdAt: { $gte: sevenDaysAgo } })
+                Sale.find({ user_id: userId, createdAt: { $gte: sevenDaysAgo } })
             ]);
 
             if (inventory.length === 0) {
@@ -41,7 +39,7 @@ class HealthScoreService {
             const totalRevenue = sales.reduce((sum, s) => sum + s.total_amount, 0);
             const totalCogs = sales.reduce((sum, s) => sum + (s.total_cogs || 0), 0);
             const grossMargin = totalRevenue > 0 ? ((totalRevenue - totalCogs) / totalRevenue) * 100 : 0;
-            
+
             if (grossMargin >= 25) profitScore = 40;
             else if (grossMargin >= 15) profitScore = 30;
             else if (grossMargin >= 5) profitScore = 15;

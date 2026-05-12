@@ -6,13 +6,17 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
  */
 
 // Initialize Gemini with API key from environment
+if (!process.env.GEMINI_API_KEY) {
+  console.error('❌ GEMINI_API_KEY is not set in environment variables');
+}
+
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-const model = genAI.getGenerativeModel({ 
-    model: 'gemini-2.0-flash',
-    generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 4096,
-    }
+const model = genAI.getGenerativeModel({
+  model: 'gemini-2.5-flash',
+  generationConfig: {
+    temperature: 0.7,
+    maxOutputTokens: 4096,
+  }
 });
 
 class GeminiService {
@@ -35,7 +39,7 @@ class GeminiService {
    * Demand Forecasting Analysis
    */
   async analyzeDemandForecast(salesData, inventoryData, expiringItems = []) {
-    const expiryContext = expiringItems.length > 0 
+    const expiryContext = expiringItems.length > 0
       ? `\n\nEXPIRING ITEMS (within 30 days):\n${JSON.stringify(expiringItems, null, 2)}\n\n⚠️ CRITICAL: Include discount recommendations for expiring items to sell them fast!`
       : '';
 
@@ -175,7 +179,7 @@ Use clear formatting and specific numbers. Respond in English.
    */
   async chat(message, businessContext) {
     const prompt = `
-You are an AI business assistant for Smart Kirana, a business management platform.
+You are an AI business assistant for MediTrack, a medical store management platform.
 
 BUSINESS CONTEXT:
 ${JSON.stringify(businessContext, null, 2)}

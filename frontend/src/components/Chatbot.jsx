@@ -43,7 +43,22 @@ const Chatbot = ({ retailerId, retailerName, isCustomer = false }) => {
     useEffect(() => {
         const welcomeMessage = isCustomer
             ? `Hi! I'm your AI shopping assistant for ${retailerName}. What would you like to buy or cook today?`
-            : "Hi! I'm your business intelligence assistant. How can I help you analyze your business today?";
+            : `👋 Hi! I'm your **Medical Assistant**.
+
+I can help you with:
+
+💊 **Medicine Information:**
+- "What is paracetamol used for?"
+- "How to use dolo 650?"
+- "Side effects of aspirin"
+- "Do you have crocin?"
+
+💰 **Billing:**
+- "Bill 2 paracetamol, 1 dolo 650"
+- "Create sale for 3 aspirin"
+- "Sell 5 crocin tablets"
+
+📋 Just type a medicine name to see full details!`;
 
         setMessages([{
             id: 1,
@@ -359,7 +374,7 @@ const Chatbot = ({ retailerId, retailerName, isCustomer = false }) => {
 
                 <div class="footer">
                     <div>Thank you for your business!</div>
-                    <div style="margin-top: 5px;">Powered by Smart Kirana</div>
+                    <div style="margin-top: 5px;">Powered by MediTrack</div>
                 </div>
 
                 <script>

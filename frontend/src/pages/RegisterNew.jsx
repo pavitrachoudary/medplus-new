@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
  */
 const RegisterNew = () => {
   const { t } = useTranslation();
-  const [userType, setUserType] = useState('retailer'); // 'retailer', 'customer', or 'wholesaler'
+  const userType = 'retailer'; // 'retailer', 'customer', or 'wholesaler'
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState({
@@ -24,6 +24,7 @@ const RegisterNew = () => {
     shop_name: '',
     language: 'Hindi',
     upi_id: '',
+    inventory_passcode: '',
     // Customer specific
     email: '',
     address: {
@@ -108,35 +109,7 @@ const RegisterNew = () => {
   };
 
   const handleTabChange = (type) => {
-    setUserType(type);
-    // Keep common fields and location fields, reset specific fields
-    setFormData({
-      name: formData.name,
-      phone: formData.phone,
-      password: formData.password,
-      confirmPassword: formData.confirmPassword,
-      locality: formData.locality,
-      latitude: formData.latitude,
-      longitude: formData.longitude,
-      shop_name: '',
-      language: 'Hindi',
-      upi_id: '',
-      email: '',
-      address: {
-        street: '',
-        city: '',
-        state: '',
-        pincode: ''
-      },
-      businessName: '',
-      businessType: '',
-      gstNumber: '',
-      minOrderValue: '',
-      deliveryRadiusKm: '',
-      avgDeliveryTime: '',
-      paymentModes: [],
-      description: ''
-    });
+    // Disabled: Only retailer allowed
   };
 
   const handleSubmit = async (e) => {
@@ -192,6 +165,11 @@ const RegisterNew = () => {
 
       if (!/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(formData.upi_id)) {
         toast.error(t('auth.register.errors.invalidUpi'));
+        return;
+      }
+
+      if (!formData.inventory_passcode.trim()) {
+        toast.error('Inventory Passcode is required');
         return;
       }
     }
@@ -375,42 +353,7 @@ const RegisterNew = () => {
           </p>
         </div>
 
-        {/* Tab Selection */}
-        <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm p-1 grid grid-cols-3 gap-1">
-          <button
-            type="button"
-            onClick={() => handleTabChange('retailer')}
-            className={`flex flex-col items-center justify-center space-y-1 py-2 px-2 rounded-md text-xs font-medium transition-all duration-200 ${userType === 'retailer'
-              ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-              : 'text-gray-600 dark:text-white hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800'
-              }`}
-          >
-            <Store className="h-4 w-4" />
-            <span>Retailer</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange('wholesaler')}
-            className={`flex flex-col items-center justify-center space-y-1 py-2 px-2 rounded-md text-xs font-medium transition-all duration-200 ${userType === 'wholesaler'
-              ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-              : 'text-gray-600 dark:text-white hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800'
-              }`}
-          >
-            <Package className="h-4 w-4" />
-            <span>Wholesaler</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange('customer')}
-            className={`flex flex-col items-center justify-center space-y-1 py-2 px-2 rounded-md text-xs font-medium transition-all duration-200 ${userType === 'customer'
-              ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-              : 'text-gray-600 dark:text-white hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800'
-              }`}
-          >
-            <UserIcon className="h-4 w-4" />
-            <span>Customer</span>
-          </button>
-        </div>
+        {/* Tab Selection Removed */}
 
         {/* Registration Form */}
         <form className="mt-6 sm:mt-8 space-y-4 sm:space-y-6 bg-white dark:bg-black border border-transparent dark:border-gray-800 rounded-lg shadow-md p-6 sm:p-8" onSubmit={handleSubmit}>
@@ -613,6 +556,26 @@ const RegisterNew = () => {
                     className="input-field text-sm"
                     placeholder="yourname@paytm"
                   />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label htmlFor="inventory_passcode" className="block text-xs sm:text-sm font-medium text-gray-700">
+                    Inventory Passcode *
+                  </label>
+                  <div className="mt-1 relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <Lock className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400" />
+                    </div>
+                    <input
+                      id="inventory_passcode"
+                      name="inventory_passcode"
+                      type="text"
+                      value={formData.inventory_passcode}
+                      onChange={handleChange}
+                      className="input-field pl-10 text-sm"
+                      placeholder="e.g. STAFF123"
+                    />
+                  </div>
                 </div>
               </>
             )}

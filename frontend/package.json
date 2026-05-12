@@ -1,7 +1,7 @@
 {
-  "name": "smart-kirana-frontend",
+  "name": "meditrack-frontend",
   "version": "1.0.0",
-  "description": "Smart Kirana Frontend - React.js Business Management Interface",
+  "description": "MediTrack - Medical Store Management Frontend",
   "private": true,
   "dependencies": {
     "@supabase/supabase-js": "^2.95.3",

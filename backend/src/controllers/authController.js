@@ -1,5 +1,4 @@
 const User = require('../models/User');
-const CustomerUser = require('../models/CustomerUser');
 const { generateToken } = require('../middleware/auth');
 const { validationResult } = require('express-validator');
 
@@ -25,7 +24,7 @@ const authController = {
         });
       }
 
-      const { name, phone, password, shop_name, language, upi_id, email, locality, latitude, longitude, address, role, wholesalerProfile } = req.body;
+      const { name, phone, password, shop_name, language, upi_id, inventory_passcode, email, locality, latitude, longitude, address, role, wholesalerProfile } = req.body;
 
       console.log('📝 REGISTRATION REQUEST:', {
         name,
@@ -36,11 +35,10 @@ const authController = {
         hasUpiId: !!upi_id
       });
 
-      // Check if user already exists (phone in both collections)
+      // Check if user already exists
       const existingUser = await User.findOne({ phone });
-      const existingCustomer = await CustomerUser.findOne({ phone });
 
-      if (existingUser || existingCustomer) {
+      if (existingUser) {
         return res.status(400).json({
           success: false,
           message: 'Phone number already registered',
@@ -48,12 +46,11 @@ const authController = {
         });
       }
 
-      // Check email if provided (case-insensitive, both collections)
+      // Check email if provided (case-insensitive)
       if (email) {
         const existingUserEmail = await User.findOne({ email: email.toLowerCase() });
-        const existingCustomerEmail = await CustomerUser.findOne({ email: email.toLowerCase() });
 
-        if (existingUserEmail || existingCustomerEmail) {
+        if (existingUserEmail) {
           return res.status(400).json({
             success: false,
             message: 'Email already registered',
@@ -83,6 +80,7 @@ const authController = {
         userData.shop_name = shop_name;
         userData.language = language;
         userData.upi_id = upi_id;
+        if (inventory_passcode) userData.inventory_passcode = inventory_passcode;
       } else if (userRole === 'wholesaler') {
         userData.wholesalerProfile = wholesalerProfile;
         // Set location in GeoJSON format for geospatial queries
@@ -169,7 +167,7 @@ const authController = {
             accountType: user.role
           });
         }
-        
+
         if (expectedRole === 'wholesaler' && user.role !== 'wholesaler') {
           return res.status(403).json({
             success: false,
@@ -305,6 +303,7 @@ const authController = {
       if (req.body.shop_description !== undefined) updateData.shop_description = req.body.shop_description;
       if (req.body.business_type) updateData.business_type = req.body.business_type;
       if (req.body.gst_number !== undefined) updateData.gst_number = req.body.gst_number;
+      if (req.body.inventory_passcode !== undefined) updateData.inventory_passcode = req.body.inventory_passcode;
 
       // Wholesaler-specific fields
       if (req.body.wholesalerProfile) {
@@ -372,6 +371,7 @@ const authController = {
             avatar: user.avatar,
             language: user.language,
             upi_id: user.upi_id,
+            inventory_passcode: user.inventory_passcode,
             // Wholesaler profile
             wholesalerProfile: user.wholesalerProfile,
             // Location fields

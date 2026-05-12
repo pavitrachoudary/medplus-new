@@ -1,6 +1,5 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const CustomerUser = require('../models/CustomerUser');
 
 /**
  * JWT Authentication Middleware
@@ -34,28 +33,10 @@ const authenticateToken = async (req, res, next) => {
 
     // Verify token
     const decoded = jwt.verify(token, JWT_SECRET);
-    
-    // Try to find user based on userType in token
-    let user;
-    let userType = decoded.userType || 'retailer'; // Default to retailer for backward compatibility
-    
-    if (userType === 'customer') {
-      user = await CustomerUser.findById(decoded.userId).select('-password');
-    } else {
-      user = await User.findById(decoded.userId).select('-password');
-    }
-    
-    // If not found with specified type, try the other collection
-    if (!user) {
-      if (userType === 'customer') {
-        user = await User.findById(decoded.userId).select('-password');
-        userType = 'retailer';
-      } else {
-        user = await CustomerUser.findById(decoded.userId).select('-password');
-        userType = 'customer';
-      }
-    }
-    
+
+    // Try to find user
+    const user = await User.findById(decoded.userId).select('-password');
+
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -64,9 +45,9 @@ const authenticateToken = async (req, res, next) => {
       });
     }
 
-    // Add user and userType to request object
+    // Add user to request object
     req.user = user;
-    req.userType = userType;
+    req.userType = 'retailer';
     next();
   } catch (error) {
     if (error.name === 'JsonWebTokenError') {
@@ -76,7 +57,7 @@ const authenticateToken = async (req, res, next) => {
         error: 'Token verification failed'
       });
     }
-    
+
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({
         success: false,

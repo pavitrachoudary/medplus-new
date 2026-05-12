@@ -36,12 +36,11 @@
 
 const Sale = require('../models/Sale');
 const Inventory = require('../models/Inventory');
-const Expense = require('../models/Expense');
 const OpenAI = require('openai');
 
 // Initialize OpenAI
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
+    apiKey: process.env.OPENAI_API_KEY
 });
 
 // In-memory confirmation storage (use Redis in production)
@@ -168,13 +167,13 @@ Return ONLY valid JSON, no explanation.
 
             // Use OpenAI to parse intent
             const completion = await openai.chat.completions.create({
-              model: 'gpt-4o-mini',
-              messages: [{ role: 'user', content: intentPrompt }],
-              temperature: 0.3,
-              max_tokens: 500,
-              response_format: { type: "json_object" }
+                model: 'gpt-4o-mini',
+                messages: [{ role: 'user', content: intentPrompt }],
+                temperature: 0.3,
+                max_tokens: 500,
+                response_format: { type: "json_object" }
             });
-            
+
             const responseText = completion.choices[0].message.content;
 
             // Parse JSON response
@@ -304,12 +303,12 @@ Return ONLY valid JSON, no explanation.
     generateConfirmationMessage(actionType, data, language) {
         switch (actionType) {
             case 'add_sale': {
-                const itemsList = data.items.map(item => 
+                const itemsList = data.items.map(item =>
                     `• ${item.quantity}x ${item.item_name} @ ₹${item.price_per_unit} = ₹${item.quantity * item.price_per_unit}`
                 ).join('\n');
                 const total = data.items.reduce((sum, item) => sum + (item.quantity * item.price_per_unit), 0);
                 const payment = data.payment_method || 'Cash';
-                
+
                 if (language === 'hi') {
                     return `आप एक बिक्री दर्ज करना चाहते हैं:\n${itemsList}\nकुल: ₹${total}\nभुगतान: ${payment === 'Cash' ? 'नकद' : payment}\n\nक्या मैं यह बिक्री जोड़ दूं?`;
                 } else if (language === 'te') {
@@ -318,7 +317,7 @@ Return ONLY valid JSON, no explanation.
                     return `You want to record a sale:\n${itemsList}\nTotal: ₹${total}\nPayment: ${payment}\n\nShould I add this sale to your records?`;
                 }
             }
-            
+
             case 'add_expense': {
                 if (language === 'hi') {
                     return `आप एक खर्च जोड़ना चाहते हैं:\n• श्रेणी: ${data.category}\n• विवरण: ${data.description}\n• राशि: ₹${data.amount}\n\nक्या मैं यह खर्च दर्ज करूं?`;
@@ -328,11 +327,11 @@ Return ONLY valid JSON, no explanation.
                     return `You want to add an expense:\n• Category: ${data.category}\n• Description: ${data.description}\n• Amount: ₹${data.amount}\n\nShould I record this expense?`;
                 }
             }
-            
+
             case 'update_inventory': {
                 const qtyText = `${data.stock_qty > 0 ? '+' : ''}${data.stock_qty}`;
                 const priceText = data.price_per_unit ? `\n• Price: ₹${data.price_per_unit}` : '';
-                
+
                 if (language === 'hi') {
                     return `आप इन्वेंटरी अपडेट करना चाहते हैं:\n• आइटम: ${data.item_name}\n• मात्रा: ${qtyText} इकाइयाँ${data.price_per_unit ? `\n• मूल्य: ₹${data.price_per_unit}` : ''}\n\nक्या मैं स्टॉक अपडेट करूं?`;
                 } else if (language === 'te') {
@@ -341,7 +340,7 @@ Return ONLY valid JSON, no explanation.
                     return `You want to update inventory:\n• Item: ${data.item_name}\n• Quantity: ${qtyText} units${priceText}\n\nShould I update the stock?`;
                 }
             }
-            
+
             case 'add_inventory': {
                 if (language === 'hi') {
                     return `आप नया आइटम जोड़ना चाहते हैं:\n• नाम: ${data.item_name}\n• स्टॉक: ${data.stock_qty || 0} इकाइयाँ\n• मूल्य: ₹${data.price_per_unit || 0}\n\nक्या मैं यह आइटम जोड़ूं?`;
@@ -351,7 +350,7 @@ Return ONLY valid JSON, no explanation.
                     return `You want to add a new item:\n• Name: ${data.item_name}\n• Stock: ${data.stock_qty || 0} units\n• Price: ₹${data.price_per_unit || 0}\n\nShould I add this item?`;
                 }
             }
-            
+
             default:
                 return 'Unknown action type';
         }

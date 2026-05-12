@@ -1,5 +1,4 @@
 const User = require('../models/User');
-const CustomerUser = require('../models/CustomerUser');
 const jwt = require('jsonwebtoken');
 
 /**
@@ -41,7 +40,7 @@ const googleLogin = async (req, res) => {
       if (!user.google_id) {
         user.google_id = google_id;
         user.avatar_url = avatar_url || user.avatar_url;
-        
+
         // Update location if provided
         if (location && location.latitude && location.longitude) {
           user.location = {
@@ -51,7 +50,7 @@ const googleLogin = async (req, res) => {
             timestamp: location.timestamp || new Date()
           };
         }
-        
+
         await user.save();
         console.log('✅ Updated existing user with Google info and location');
       } else if (location && location.latitude && location.longitude) {
@@ -92,13 +91,13 @@ const googleLogin = async (req, res) => {
     // New user - check one more time to prevent race condition
     const existingRetailer = await User.findOne({ email });
     const existingCustomer = await CustomerUser.findOne({ email });
-    
+
     if (existingRetailer || existingCustomer) {
       console.log('⚠️  User already exists (race condition detected), logging in instead');
       const existingUser = existingRetailer || existingCustomer;
       const existingUserType = existingRetailer ? 'retailer' : 'customer';
       const token = generateToken(existingUser._id, existingUserType);
-      
+
       return res.status(200).json({
         success: true,
         message: 'Login successful',
@@ -119,117 +118,117 @@ const googleLogin = async (req, res) => {
 
     // New user - create based on intended_user_type
     if (intended_user_type === 'customer') {
-        // Create as customer
-        const newCustomer = new CustomerUser({
-          name: name || email.split('@')[0],
-          email: email,
-          password: google_id, // Use Google ID as password
-          // Don't set phone - let it be undefined for Google users
-          google_id: google_id,
-          avatar: avatar_url || ''
-        });
+      // Create as customer
+      const newCustomer = new CustomerUser({
+        name: name || email.split('@')[0],
+        email: email,
+        password: google_id, // Use Google ID as password
+        // Don't set phone - let it be undefined for Google users
+        google_id: google_id,
+        avatar: avatar_url || ''
+      });
 
-        // Add location if provided
-        if (location && location.latitude && location.longitude) {
-          newCustomer.location = {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy,
-            timestamp: location.timestamp || new Date()
-          };
-        }
-
-        await newCustomer.save();
-
-        // Generate token
-        const token = generateToken(newCustomer._id, 'customer');
-
-        console.log('✅ New customer created via Google:', newCustomer.email, 'with location:', !!newCustomer.location);
-
-        return res.status(201).json({
-          success: true,
-          message: 'Customer account created successfully',
-          data: {
-            user: {
-              _id: newCustomer._id,
-              name: newCustomer.name,
-              email: newCustomer.email,
-              phone: newCustomer.phone,
-              avatar_url: newCustomer.avatar,
-              userType: 'customer',
-              location: newCustomer.location
-            },
-            token
-          }
-        });
-      } else {
-        // Create as retailer (default)
-        const newUser = new User({
-          name: name || email.split('@')[0],
-          email: email,
-          // Don't set phone - let it be undefined (sparse index allows multiple undefined)
-          password: google_id, // Use Google ID as password
-          shop_name: `${name}'s Shop` || 'My Shop',
-          google_id: google_id,
-          avatar_url: avatar_url,
-          language: 'English'
-        });
-
-        // Add location if provided
-        if (location && location.latitude && location.longitude) {
-          newUser.location = {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy,
-            timestamp: location.timestamp || new Date()
-          };
-        }
-
-        await newUser.save();
-
-        // Generate token
-        const token = generateToken(newUser._id, 'retailer');
-
-        console.log('✅ New retailer created via Google:', newUser.email, 'with location:', !!newUser.location);
-
-        return res.status(201).json({
-          success: true,
-          message: 'Retailer account created successfully',
-          data: {
-            user: {
-              _id: newUser._id,
-              name: newUser.name,
-              email: newUser.email,
-              phone: newUser.phone,
-              shop_name: newUser.shop_name,
-              avatar_url: newUser.avatar_url,
-              userType: 'retailer',
-              location: newUser.location
-            },
-            token
-          }
-        });
+      // Add location if provided
+      if (location && location.latitude && location.longitude) {
+        newCustomer.location = {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
+          timestamp: location.timestamp || new Date()
+        };
       }
+
+      await newCustomer.save();
+
+      // Generate token
+      const token = generateToken(newCustomer._id, 'customer');
+
+      console.log('✅ New customer created via Google:', newCustomer.email, 'with location:', !!newCustomer.location);
+
+      return res.status(201).json({
+        success: true,
+        message: 'Customer account created successfully',
+        data: {
+          user: {
+            _id: newCustomer._id,
+            name: newCustomer.name,
+            email: newCustomer.email,
+            phone: newCustomer.phone,
+            avatar_url: newCustomer.avatar,
+            userType: 'customer',
+            location: newCustomer.location
+          },
+          token
+        }
+      });
+    } else {
+      // Create as retailer (default)
+      const newUser = new User({
+        name: name || email.split('@')[0],
+        email: email,
+        // Don't set phone - let it be undefined (sparse index allows multiple undefined)
+        password: google_id, // Use Google ID as password
+        shop_name: `${name}'s Shop` || 'My Shop',
+        google_id: google_id,
+        avatar_url: avatar_url,
+        language: 'English'
+      });
+
+      // Add location if provided
+      if (location && location.latitude && location.longitude) {
+        newUser.location = {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
+          timestamp: location.timestamp || new Date()
+        };
+      }
+
+      await newUser.save();
+
+      // Generate token
+      const token = generateToken(newUser._id, 'retailer');
+
+      console.log('✅ New retailer created via Google:', newUser.email, 'with location:', !!newUser.location);
+
+      return res.status(201).json({
+        success: true,
+        message: 'Retailer account created successfully',
+        data: {
+          user: {
+            _id: newUser._id,
+            name: newUser.name,
+            email: newUser.email,
+            phone: newUser.phone,
+            shop_name: newUser.shop_name,
+            avatar_url: newUser.avatar_url,
+            userType: 'retailer',
+            location: newUser.location
+          },
+          token
+        }
+      });
+    }
   } catch (error) {
     console.error('❌ Google login error:', error);
-    
+
     // Handle duplicate key errors (race condition)
     if (error.code === 11000) {
       console.log('⚠️  Duplicate key error, attempting to login existing user...');
-      
+
       try {
         // Find the existing user
         let existingUser = await User.findOne({ $or: [{ email }, { google_id }] });
         let userType = 'retailer';
-        
+
         if (!existingUser) {
           existingUser = await CustomerUser.findOne({ $or: [{ email }, { google_id }] });
           userType = 'customer';
         }
-        
+
         if (existingUser) {
           const token = generateToken(existingUser._id, userType);
-          
+
           return res.status(200).json({
             success: true,
             message: 'Login successful',
@@ -251,7 +250,7 @@ const googleLogin = async (req, res) => {
         console.error('❌ Retry failed:', retryError);
       }
     }
-    
+
     res.status(500).json({
       success: false,
       message: 'Google login failed',

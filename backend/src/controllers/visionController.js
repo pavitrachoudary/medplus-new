@@ -1,5 +1,6 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
+// Initialize Gemini without apiVersion parameter (not supported)
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 const visionController = {
@@ -21,28 +22,31 @@ const visionController = {
                 ? imageBase64.split(',')[1]
                 : imageBase64;
 
-            // Use gemini-2.5-flash multimodal model
-            const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+            // Use gemini-2.5-flash for vision processing
+            const model = genAI.getGenerativeModel({
+                model: 'gemini-2.5-flash'
+            });
 
             const inventoryList = Array.isArray(inventoryNames) && inventoryNames.length > 0
                 ? `\n\nMy inventory items:\n${inventoryNames.map((n, i) => `${i + 1}. ${n}`).join('\n')}`
                 : '';
 
-            const prompt = `You are a product recognition system for an Indian kirana store POS.
+            const prompt = `You are a product recognition system for an Indian medical store/pharmacy POS.
 
-Look at this product image and identify what it is.${inventoryList}
+Look at this medicine/product image and identify what it is.${inventoryList}
 
 Respond with ONLY a JSON object (no markdown, no explanation):
 {
-  "productName": "exact product name as you see it",
+  "productName": "exact medicine/product name as you see it",
   "matchedInventoryItem": "closest matching name from my inventory list above, or null if none match",
   "confidence": "high|medium|low"
 }
 
 Rules:
-- productName should be specific (brand + product, e.g. "Maggi 2-Minute Noodles Masala")
+- productName should be specific (brand + medicine name, e.g. "Dolo 650mg Tablet", "Crocin Pain Relief")
 - matchedInventoryItem must exactly match one of the inventory names I gave you, or null
 - If no inventory list given, set matchedInventoryItem to null
+- For partial matches, use fuzzy matching (e.g., "Dolo 650" matches "Dolo 650mg Tablet")
 - Respond ONLY with valid JSON, nothing else`;
 
             const result = await model.generateContent([

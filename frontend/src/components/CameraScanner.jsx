@@ -66,32 +66,45 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
     // AI Vision State
     const [isIdentifying, setIsIdentifying] = useState(false);
     const [aiResult, setAiResult] = useState(null);
+    const [pendingItem, setPendingItem] = useState(null); // Item waiting for confirmation
 
     const findByBarcode = useCallback((raw) => {
         const code = String(raw).trim().toLowerCase();
-        return inventory.find(item =>
+        // First try to find by barcode if it exists
+        const barcodeMatch = inventory.find(item =>
             item.barcode && String(item.barcode).trim().toLowerCase() === code
         );
+        if (barcodeMatch) return barcodeMatch;
+
+        // If no barcode match, try to find by item name (partial match)
+        const nameMatch = inventory.find(item =>
+            item.item_name && String(item.item_name).trim().toLowerCase().includes(code)
+        );
+        return nameMatch;
     }, [inventory]);
 
     const handleDecode = useCallback((text) => {
         const raw = String(text).trim();
+        console.log('🔍 Barcode detected:', raw);
         setRawDebug(raw);
         if (lockRef.current) return;
         lockRef.current = true;
 
         const hit = findByBarcode(raw);
         if (hit) {
+            console.log('✅ Item found in inventory:', hit.item_name);
             playBeep(true);
             setLastScan({ barcode: raw, item: hit, status: 'found' });
-            onItemScanned(hit);
-            toast.success(`✅ Added: ${hit.item_name}`, { duration: 2000, position: 'top-center' });
+            // Show confirmation dialog instead of adding immediately
+            setPendingItem(hit);
         } else {
+            console.log('❌ Item not found in inventory for barcode:', raw);
             playBeep(false);
             setLastScan({ barcode: raw, item: null, status: 'not_found' });
+            toast.error(`Barcode ${raw} not found in inventory`, { duration: 3000, position: 'top-center' });
         }
         setTimeout(() => { lockRef.current = false; }, 2500);
-    }, [findByBarcode, onItemScanned]);
+    }, [findByBarcode]);
 
     const scanFrame = useCallback(() => {
         const video = videoRef.current;
@@ -168,6 +181,7 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
         if (!video || !canvas) return;
 
         try {
+            console.log('🤖 Starting AI Vision identification...');
             setIsIdentifying(true);
             setAiResult(null);
 
@@ -180,6 +194,7 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
 
             // Get inventory names for context
             const inventoryNames = inventory.map(item => item.item_name);
+            console.log('📦 Inventory items available:', inventoryNames.length);
 
             toast.loading('AI is identifying product...', { id: 'ai-vision' });
 
@@ -188,6 +203,8 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
                 inventoryNames
             });
 
+            console.log('🤖 AI Vision response:', response);
+
             if (response.success) {
                 const { productName, matchedInventoryItem, confidence } = response;
                 setAiResult({ productName, matchedInventoryItem, confidence });
@@ -195,20 +212,28 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
                 if (matchedInventoryItem) {
                     const hit = inventory.find(i => i.item_name === matchedInventoryItem);
                     if (hit) {
+                        console.log('✅ AI matched item:', hit.item_name);
                         playBeep(true);
-                        onItemScanned(hit);
-                        toast.success(`AI Matched: ${hit.item_name} (${confidence} confidence)`, { id: 'ai-vision' });
+                        // Show confirmation dialog instead of adding immediately
+                        setPendingItem(hit);
+                        toast.success(`✅ AI Matched: ${hit.item_name}`, { id: 'ai-vision', duration: 2000 });
+                    } else {
+                        console.log('⚠️ Matched item not found in inventory:', matchedInventoryItem);
+                        playBeep(false);
+                        toast.error(`Item "${matchedInventoryItem}" not found in inventory`, { id: 'ai-vision' });
                     }
                 } else {
+                    console.log('❌ AI identified product but no inventory match:', productName);
                     playBeep(false);
-                    toast.error(`AI identified "${productName}" but it's not in your inventory.`, { id: 'ai-vision' });
+                    toast.error(`AI identified "${productName}" but it's not in your inventory.`, { id: 'ai-vision', duration: 4000 });
                 }
             } else {
+                console.error('❌ AI Vision failed:', response.message);
                 toast.error(response.message || 'AI Identification failed', { id: 'ai-vision' });
             }
         } catch (err) {
-            console.error('AI Vision error:', err);
-            toast.error('AI Recognition service unavailable', { id: 'ai-vision' });
+            console.error('❌ AI Vision error:', err);
+            toast.error('AI Recognition service unavailable: ' + err.message, { id: 'ai-vision', duration: 4000 });
         } finally {
             setIsIdentifying(false);
         }
@@ -398,9 +423,9 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
                             </div>
                         ) : (
                             <div className="text-center w-full space-y-2">
-                                <p className="text-lg font-black text-neutral-400 tracking-tight">AI VISION IS ACTIVE</p>
+                                <p className="text-lg font-black text-neutral-400 tracking-tight">AI VISION READY</p>
                                 <p className="text-xs text-neutral-500 font-medium px-8 leading-relaxed">
-                                    Show the product packaging to the camera and click the <span className="text-violet-600 font-black">IDENTIFY BY AI</span> button.
+                                    Point camera at medicine packaging and click <span className="text-violet-600 font-black">IDENTIFY BY AI</span> button, or scan barcode if available.
                                 </p>
                             </div>
                         )}
@@ -457,11 +482,154 @@ const CameraScanner = ({ inventory, onItemScanned, onClose }) => {
                 </div>
             </div>
 
+            {/* Medicine Details Confirmation Dialog */}
+            {pendingItem && (
+                <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm animate-fadeIn">
+                    <div className="bg-white dark:bg-neutral-900 rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden border border-white/10">
+                        {/* Header */}
+                        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-5">
+                            <h3 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
+                                <CheckCircle className="h-6 w-6" />
+                                Medicine Detected
+                            </h3>
+                            <p className="text-sm text-white/80 mt-1">Review details before adding to sale</p>
+                        </div>
+
+                        {/* Medicine Details */}
+                        <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+                            {/* Medicine Name */}
+                            <div>
+                                <h4 className="text-2xl font-black text-gray-900 dark:text-white mb-2">
+                                    {pendingItem.item_name || pendingItem.medicine_name}
+                                </h4>
+                                {pendingItem.category && (
+                                    <span className="inline-block px-3 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 text-xs font-bold rounded-full">
+                                        {pendingItem.category}
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Price & Stock */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="bg-emerald-50 dark:bg-emerald-900/20 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider mb-1">Price</p>
+                                    <p className="text-2xl font-black text-emerald-700 dark:text-emerald-300">
+                                        ₹{(pendingItem.selling_price || pendingItem.price_per_unit || 0).toFixed(2)}
+                                    </p>
+                                </div>
+                                <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-200 dark:border-blue-800">
+                                    <p className="text-xs text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider mb-1">Stock</p>
+                                    <p className="text-2xl font-black text-blue-700 dark:text-blue-300">
+                                        {pendingItem.stock_qty} {pendingItem.unit || 'units'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Medicine Information */}
+                            {pendingItem.cause && (
+                                <div className="bg-neutral-50 dark:bg-neutral-800 p-4 rounded-xl">
+                                    <p className="text-xs text-neutral-500 dark:text-neutral-400 font-bold uppercase tracking-wider mb-2">💊 Used For</p>
+                                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{pendingItem.cause}</p>
+                                </div>
+                            )}
+
+                            {pendingItem.how_to_use && (
+                                <div className="bg-neutral-50 dark:bg-neutral-800 p-4 rounded-xl">
+                                    <p className="text-xs text-neutral-500 dark:text-neutral-400 font-bold uppercase tracking-wider mb-2">📝 How to Use</p>
+                                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{pendingItem.how_to_use}</p>
+                                </div>
+                            )}
+
+                            {pendingItem.side_effects && (
+                                <div className="bg-amber-50 dark:bg-amber-900/20 p-4 rounded-xl border border-amber-200 dark:border-amber-800">
+                                    <p className="text-xs text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider mb-2">⚠️ Side Effects</p>
+                                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{pendingItem.side_effects}</p>
+                                </div>
+                            )}
+
+                            {/* Expiry Date */}
+                            {pendingItem.expiry_date && (
+                                <div className="bg-neutral-50 dark:bg-neutral-800 p-4 rounded-xl">
+                                    <p className="text-xs text-neutral-500 dark:text-neutral-400 font-bold uppercase tracking-wider mb-2">📅 Expiry Date</p>
+                                    <p className="text-sm font-bold text-gray-900 dark:text-white">
+                                        {new Date(pendingItem.expiry_date).toLocaleDateString('en-IN', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric'
+                                        })}
+                                        {(() => {
+                                            const daysUntilExpiry = Math.ceil((new Date(pendingItem.expiry_date) - new Date()) / (1000 * 60 * 60 * 24));
+                                            if (daysUntilExpiry < 0) return ' 🔴 EXPIRED';
+                                            if (daysUntilExpiry <= 7) return ` 🔴 Expires in ${daysUntilExpiry} days`;
+                                            if (daysUntilExpiry <= 30) return ` 🟡 Expires in ${daysUntilExpiry} days`;
+                                            return '';
+                                        })()}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Prescription Required */}
+                            {pendingItem.prescription_required && (
+                                <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-xl border border-red-200 dark:border-red-800">
+                                    <p className="text-sm font-bold text-red-700 dark:text-red-300 flex items-center gap-2">
+                                        <AlertCircle className="h-5 w-5" />
+                                        ⚕️ Prescription Required - Use only under medical supervision
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Disclaimer */}
+                            {pendingItem.disclaimer && (
+                                <div className="bg-neutral-100 dark:bg-neutral-800 p-4 rounded-xl border-l-4 border-neutral-400 dark:border-neutral-600">
+                                    <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                                        <strong>⚠️ Important:</strong> {pendingItem.disclaimer}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="p-6 bg-neutral-50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700 flex gap-3">
+                            <button
+                                onClick={() => {
+                                    setPendingItem(null);
+                                    setLastScan(null);
+                                    setAiResult(null);
+                                }}
+                                className="flex-1 px-6 py-3 bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 dark:hover:bg-neutral-600 text-gray-900 dark:text-white rounded-xl font-bold transition-all active:scale-95"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => {
+                                    onItemScanned(pendingItem);
+                                    toast.success(`✅ Added: ${pendingItem.item_name}`, { duration: 2000, position: 'top-center' });
+                                    setPendingItem(null);
+                                    setLastScan(null);
+                                    setAiResult(null);
+                                }}
+                                className="flex-1 px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-black transition-all active:scale-95 shadow-lg flex items-center justify-center gap-2"
+                            >
+                                <CheckCircle className="h-5 w-5" />
+                                Add to Sale
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <style>{`
                 @keyframes scanln {
                     0%   { top: 5%; opacity: 0.2; }
                     50%  { top: 90%; opacity: 1; }
                     100% { top: 5%; opacity: 0.2; }
+                }
+                @keyframes fadeIn {
+                    from { opacity: 0; transform: scale(0.95); }
+                    to { opacity: 1; transform: scale(1); }
+                }
+                .animate-fadeIn {
+                    animation: fadeIn 0.2s ease-out;
                 }
             `}</style>
         </div>

@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Custom styles for Smart Kirana */
+/* Custom styles for MediTrack */
 @layer base {
   body {
     @apply bg-secondary-50 text-secondary-900 dark:bg-secondary-900 dark:text-secondary-50 antialiased min-h-screen selection:bg-primary-500 selection:text-white;

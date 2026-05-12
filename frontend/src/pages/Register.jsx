@@ -112,7 +112,7 @@ const Register = () => {
       const result = await register(registrationData);
 
       if (result.success) {
-        toast.success('Account created successfully! Welcome to Smart Kirana');
+        toast.success('Account created successfully! Welcome to MediTrack');
         navigate('/');
       } else {
         toast.error(result.message || 'Registration failed. Please try again.');
@@ -131,7 +131,7 @@ const Register = () => {
         {/* Header */}
         <div className="text-center">
           <h2 className="mt-6 text-3xl font-bold text-gray-900">
-            Join Smart Kirana
+            Join MediTrack
           </h2>
           <p className="mt-2 text-sm text-gray-600">
             Create your AI-powered business assistant account

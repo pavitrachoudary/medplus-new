@@ -6,8 +6,6 @@
 
 const Sale = require('../models/Sale');
 const Inventory = require('../models/Inventory');
-const Expense = require('../models/Expense');
-const CustomerRequest = require('../models/CustomerRequest');
 const User = require('../models/User');
 const festivalForecast = require('./festivalForecastService');
 const healthScore = require('./healthScoreService');
@@ -26,7 +24,7 @@ class BusinessToolsService {
   }
 
   /**
-   * Get today's profit (revenue - COGS - expenses)
+   * Get today's profit (revenue - COGS)
    */
   async getTodaysProfit(userId) {
     try {
@@ -35,28 +33,20 @@ class BusinessToolsService {
       const tomorrow = new Date(today);
       tomorrow.setDate(tomorrow.getDate() + 1);
 
-      const [sales, expenses] = await Promise.all([
-        Sale.find({
-          user_id: userId,
-          createdAt: { $gte: today, $lt: tomorrow }
-        }),
-        Expense.find({
-          user_id: userId,
-          createdAt: { $gte: today, $lt: tomorrow }
-        })
-      ]);
+      const sales = await Sale.find({
+        user_id: userId,
+        createdAt: { $gte: today, $lt: tomorrow }
+      });
 
       const revenue = sales.reduce((sum, s) => sum + s.total_amount, 0);
       const cogs = sales.reduce((sum, s) => sum + (s.total_cogs || 0), 0);
-      const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
-      const netProfit = revenue - cogs - totalExpenses;
+      const netProfit = revenue - cogs;
       const grossProfit = revenue - cogs;
 
       return {
         date: today.toISOString().split('T')[0],
         revenue,
         cogs,
-        expenses: totalExpenses,
         gross_profit: grossProfit,
         net_profit: netProfit,
         profit_margin: revenue > 0 ? ((netProfit / revenue) * 100).toFixed(2) : 0,
@@ -74,7 +64,7 @@ class BusinessToolsService {
   async getLowStockItems(userId, threshold = null) {
     try {
       const inventory = await Inventory.find({ user_id: userId });
-      
+
       const lowStockItems = inventory.filter(item => {
         const minLevel = threshold || item.min_stock_level || 5;
         return item.stock_qty <= minLevel && item.stock_qty > 0;
@@ -119,7 +109,7 @@ class BusinessToolsService {
 
       // Aggregate sales by item
       const itemStats = {};
-      
+
       sales.forEach(sale => {
         sale.items.forEach(item => {
           if (!itemStats[item.item_name]) {
@@ -131,10 +121,10 @@ class BusinessToolsService {
               sales_count: 0
             };
           }
-          
+
           const itemRevenue = item.quantity * item.price_per_unit;
           const itemCost = item.quantity * (item.cost_per_unit || 0);
-          
+
           itemStats[item.item_name].total_quantity += item.quantity;
           itemStats[item.item_name].total_revenue += itemRevenue;
           itemStats[item.item_name].total_profit += (itemRevenue - itemCost);
@@ -175,20 +165,13 @@ class BusinessToolsService {
       const startDate = new Date(targetYear, targetMonth, 1);
       const endDate = new Date(targetYear, targetMonth + 1, 0, 23, 59, 59);
 
-      const [sales, expenses] = await Promise.all([
-        Sale.find({
-          user_id: userId,
-          createdAt: { $gte: startDate, $lte: endDate }
-        }),
-        Expense.find({
-          user_id: userId,
-          createdAt: { $gte: startDate, $lte: endDate }
-        })
-      ]);
+      const sales = await Sale.find({
+        user_id: userId,
+        createdAt: { $gte: startDate, $lte: endDate }
+      });
 
       const revenue = sales.reduce((sum, s) => sum + s.total_amount, 0);
       const cogs = sales.reduce((sum, s) => sum + (s.total_cogs || 0), 0);
-      const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
       return {
         year: targetYear,
@@ -196,9 +179,8 @@ class BusinessToolsService {
         month_name: startDate.toLocaleString('default', { month: 'long' }),
         revenue,
         cogs,
-        expenses: totalExpenses,
         gross_profit: revenue - cogs,
-        net_profit: revenue - cogs - totalExpenses,
+        net_profit: revenue - cogs,
         sales_count: sales.length,
         avg_sale_value: sales.length > 0 ? (revenue / sales.length).toFixed(2) : 0
       };
@@ -209,44 +191,17 @@ class BusinessToolsService {
   }
 
   /**
-   * Get expense breakdown by category
+   * Get expense breakdown by category (removed - expenses feature disabled)
    */
   async getExpenseBreakdown(userId, days = 30) {
     try {
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - days);
-
-      const expenses = await Expense.find({
-        user_id: userId,
-        createdAt: { $gte: startDate }
-      });
-
-      const breakdown = {};
-      let totalExpenses = 0;
-
-      expenses.forEach(expense => {
-        const category = expense.category || 'Other';
-        if (!breakdown[category]) {
-          breakdown[category] = {
-            category,
-            total_amount: 0,
-            count: 0,
-            is_sales_expense: expense.is_sales_expense || false
-          };
-        }
-        breakdown[category].total_amount += expense.amount;
-        breakdown[category].count += 1;
-        totalExpenses += expense.amount;
-      });
-
-      const categoriesArray = Object.values(breakdown)
-        .sort((a, b) => b.total_amount - a.total_amount);
-
+      // Expenses feature has been removed
       return {
         period_days: days,
-        total_expenses: totalExpenses,
-        categories: categoriesArray,
-        expense_count: expenses.length
+        total_expenses: 0,
+        categories: [],
+        expense_count: 0,
+        message: 'Expense tracking feature is not available'
       };
     } catch (error) {
       console.error('getExpenseBreakdown error:', error);
@@ -262,10 +217,10 @@ class BusinessToolsService {
       const inventory = await Inventory.find({ user_id: userId });
 
       const totalItems = inventory.length;
-      const totalStockValue = inventory.reduce((sum, item) => 
+      const totalStockValue = inventory.reduce((sum, item) =>
         sum + (item.stock_qty * (item.cost_per_unit || item.cost_price || 0)), 0
       );
-      const totalRetailValue = inventory.reduce((sum, item) => 
+      const totalRetailValue = inventory.reduce((sum, item) =>
         sum + (item.stock_qty * item.price_per_unit), 0
       );
 
@@ -301,30 +256,16 @@ class BusinessToolsService {
   }
 
   /**
-   * Get pending customer orders
+   * Get pending customer orders (removed - customer feature disabled)
    */
   async getPendingOrders(userId) {
     try {
-      const pendingOrders = await CustomerRequest.find({
-        retailer_id: userId,
-        status: 'pending'
-      }).sort({ createdAt: -1 });
-
-      const totalOrderValue = pendingOrders.reduce((sum, order) => 
-        sum + (order.total_amount || 0), 0
-      );
-
+      // Customer orders feature has been removed
       return {
-        pending_count: pendingOrders.length,
-        total_value: totalOrderValue,
-        orders: pendingOrders.map(order => ({
-          order_id: order._id,
-          customer_name: order.customer_name,
-          customer_phone: order.customer_phone,
-          items_count: order.items?.length || 0,
-          total_amount: order.total_amount,
-          created_at: order.createdAt
-        }))
+        pending_count: 0,
+        total_value: 0,
+        orders: [],
+        message: 'Customer orders feature is not available'
       };
     } catch (error) {
       console.error('getPendingOrders error:', error);

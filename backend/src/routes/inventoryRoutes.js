@@ -15,14 +15,24 @@ const upload = multer({
     storage: storage,
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
     fileFilter: (req, file, cb) => {
-        const allowedTypes = /jpeg|jpg|png|gif|webp/;
+        const allowedTypes = /jpeg|jpg|png|gif|webp|pdf|xlsx|xls|csv/;
         const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-        const mimetype = allowedTypes.test(file.mimetype);
         
-        if (mimetype && extname) {
+        // Mime types can be messy, so we check extension first, but also allow typical excel/pdf mimetypes
+        const allowedMimeTypes = [
+            'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+            'application/pdf',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // xlsx
+            'application/vnd.ms-excel', // xls
+            'text/csv' // csv
+        ];
+        
+        const mimetype = allowedMimeTypes.includes(file.mimetype) || file.mimetype.includes('excel') || file.mimetype.includes('spreadsheet');
+        
+        if (mimetype || extname) {
             return cb(null, true);
         } else {
-            cb(new Error('Only image files are allowed (jpeg, jpg, png, gif, webp)'));
+            cb(new Error('Only image, PDF, and Excel files are allowed (jpeg, png, pdf, xlsx, csv)'));
         }
     }
 });

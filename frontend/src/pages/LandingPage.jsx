@@ -1,12 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Sparkles, 
-  TrendingUp, 
-  MessageSquare, 
-  Scan, 
-  BarChart3, 
-  Globe, 
+import {
+  Sparkles,
+  TrendingUp,
+  MessageSquare,
+  Scan,
+  BarChart3,
+  Globe,
   ShoppingCart,
   Zap,
   Shield,
@@ -68,7 +68,7 @@ const LandingPage = () => {
                 <Sparkles className="text-white w-6 h-6" />
               </div>
               <span className="text-2xl font-bold bg-gradient-to-r from-neutral-800 to-black dark:from-white dark:to-neutral-300 bg-clip-text text-transparent">
-                Smart Kirana
+                MediTrack
               </span>
             </div>
             <div className="flex items-center space-x-4">
@@ -108,7 +108,7 @@ const LandingPage = () => {
 
           {/* Subheading */}
           <p className="text-xl sm:text-2xl text-secondary-600 dark:text-secondary-300 mb-12 max-w-3xl mx-auto font-medium">
-            Save up to 90% of your time on inventory, sales, and customer management. 
+            Save up to 90% of your time on inventory, sales, and customer management.
             <span className="font-bold text-black dark:text-white"> 100% Free Forever.</span>
           </p>
 
@@ -132,12 +132,12 @@ const LandingPage = () => {
           {/* Benefits */}
           <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-secondary-700 dark:text-secondary-300 font-medium">
             {benefits.map((benefit, index) => (
-               <div key={index} className="flex items-center space-x-2 bg-white/40 dark:bg-secondary-800/40 backdrop-blur-sm px-4 py-2 rounded-lg border border-secondary-200/50 dark:border-secondary-700/50">
-                 <div className="text-black dark:text-white">
-                   {benefit.icon}
-                 </div>
-                 <span>{benefit.text}</span>
-               </div>
+              <div key={index} className="flex items-center space-x-2 bg-white/40 dark:bg-secondary-800/40 backdrop-blur-sm px-4 py-2 rounded-lg border border-secondary-200/50 dark:border-secondary-700/50">
+                <div className="text-black dark:text-white">
+                  {benefit.icon}
+                </div>
+                <span>{benefit.text}</span>
+              </div>
             ))}
           </div>
         </div>
@@ -207,13 +207,13 @@ const LandingPage = () => {
         <div className="relative overflow-hidden bg-black rounded-[3rem] p-12 sm:p-20 text-center shadow-2xl border border-neutral-800">
           <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-neutral-600/20 blur-[120px] rounded-full translate-x-1/2 -translate-y-1/2"></div>
           <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-neutral-800/30 blur-[120px] rounded-full -translate-x-1/2 translate-y-1/2"></div>
-          
+
           <div className="relative z-10">
             <h2 className="text-4xl sm:text-6xl font-extrabold text-white mb-6 tracking-tight">
               Ready to Transform Your Business?
             </h2>
             <p className="text-xl text-neutral-300 mb-12 max-w-2xl mx-auto font-medium leading-relaxed">
-              Join thousands of forward-thinking retailers who are saving time and increasing profits with Smart Kirana.
+              Join thousands of medical store owners who are saving time and managing their pharmacy efficiently with MediTrack.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center space-y-4 sm:space-y-0 sm:space-x-6">
               <button
@@ -241,16 +241,16 @@ const LandingPage = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="flex flex-col md:flex-row justify-between items-center text-center md:text-left">
             <div className="mb-6 md:mb-0 space-y-4">
-               <div className="flex items-center justify-center md:justify-start space-x-2">
-                 <div className="w-8 h-8 bg-gradient-to-br from-neutral-800 to-black rounded-lg flex items-center justify-center shadow-lg border border-neutral-700">
-                   <Sparkles className="text-white w-5 h-5" />
-                 </div>
-                 <span className="text-2xl font-bold text-secondary-900 dark:text-white">Smart Kirana</span>
-               </div>
-               <p className="text-secondary-500 max-w-xs">Premium AI-powered business management platform for modern retailers.</p>
+              <div className="flex items-center justify-center md:justify-start space-x-2">
+                <div className="w-8 h-8 bg-gradient-to-br from-neutral-800 to-black rounded-lg flex items-center justify-center shadow-lg border border-neutral-700">
+                  <Sparkles className="text-white w-5 h-5" />
+                </div>
+                <span className="text-2xl font-bold text-secondary-900 dark:text-white">MediTrack</span>
+              </div>
+              <p className="text-secondary-500 max-w-xs">Smart medical store management platform for modern pharmacies.</p>
             </div>
             <div className="text-secondary-500 text-sm font-medium">
-              © {new Date().getFullYear()} Smart Kirana. All rights reserved.
+              © {new Date().getFullYear()} MediTrack. All rights reserved.
             </div>
           </div>
         </div>

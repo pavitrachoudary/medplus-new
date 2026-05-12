@@ -5,9 +5,11 @@ import { inventoryAPI } from '../services/api';
 import html2pdf from 'html2pdf.js';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '../contexts/AuthContext';
 
 const Inventory = () => {
     const { t } = useTranslation();
+    const { user } = useAuth();
     const navigate = useNavigate();
     const [inventory, setInventory] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -28,22 +30,44 @@ const Inventory = () => {
     });
     const [formData, setFormData] = useState({
         item_name: '',
+        medicine_name: '',
         stock_qty: 0,
+        quantity: 0,
         cost_price: 0,
         selling_price: 0,
-        price_per_unit: 0, // Keep for backward compatibility
+        price_per_unit: 0,
         description: '',
         category: 'Other',
         min_stock_level: 5,
-        unit: 'piece',
-        expiry_date: null,
-        expected_usage_days: '',
-        barcode: ''
+        unit: 'tablet',
+        expiry_date: '',
+        // Medicine-specific fields
+        cause: '',
+        how_to_use: '',
+        side_effects: '',
+        disclaimer: 'Consult a doctor before prolonged use',
+        prescription_required: false
     });
 
+    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [passcode, setPasscode] = useState('');
+    const [passcodeError, setPasscodeError] = useState('');
+
+    const handlePasscodeSubmit = (e) => {
+        e.preventDefault();
+        const correctPasscode = user?.inventory_passcode || "STAFF123";
+        if (passcode === correctPasscode) {
+            setIsAuthenticated(true);
+        } else {
+            setPasscodeError("Incorrect passcode. Access denied.");
+        }
+    };
+
     useEffect(() => {
-        fetchInventory();
-    }, []);
+        if (isAuthenticated) {
+            fetchInventory();
+        }
+    }, [isAuthenticated]);
 
     const fetchInventory = async () => {
         try {
@@ -61,7 +85,7 @@ const Inventory = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
+
         // Validate stock quantity
         if (formData.stock_qty === '' || formData.stock_qty === null || formData.stock_qty === undefined) {
             toast.error('Please enter a valid stock quantity', {
@@ -70,9 +94,9 @@ const Inventory = () => {
             });
             return;
         }
-        
+
         const qty = typeof formData.stock_qty === 'string' ? parseFloat(formData.stock_qty) : formData.stock_qty;
-        
+
         if (isNaN(qty) || qty <= 0) {
             toast.error('Stock quantity must be greater than 0', {
                 position: 'top-right',
@@ -80,7 +104,7 @@ const Inventory = () => {
             });
             return;
         }
-        
+
         // Normalize the data before sending
         const sanitizedData = {
             ...formData,
@@ -89,7 +113,7 @@ const Inventory = () => {
             selling_price: Number(parseFloat(formData.selling_price).toFixed(2)),
             price_per_unit: Number(parseFloat(formData.selling_price).toFixed(2)) // For backward compatibility
         };
-        
+
         try {
             if (editingItem) {
                 await inventoryAPI.updateInventoryItem(editingItem._id, sanitizedData);
@@ -108,17 +132,22 @@ const Inventory = () => {
             setEditingItem(null);
             setFormData({
                 item_name: '',
+                medicine_name: '',
                 stock_qty: 0,
+                quantity: 0,
                 cost_price: 0,
                 selling_price: 0,
                 price_per_unit: 0,
                 description: '',
                 category: 'Other',
                 min_stock_level: 5,
-                unit: 'piece',
-                expiry_date: null,
-                expected_usage_days: '',
-                barcode: ''
+                unit: 'tablet',
+                expiry_date: '',
+                cause: '',
+                how_to_use: '',
+                side_effects: '',
+                disclaimer: 'Consult a doctor before prolonged use',
+                prescription_required: false
             });
             fetchInventory();
         } catch (error) {
@@ -167,7 +196,7 @@ const Inventory = () => {
     // Upload and process image
     const handleImageUpload = async () => {
         if (!selectedImage) {
-            toast.error('Please select an image first');
+            toast.error('Please select a file first');
             return;
         }
 
@@ -183,10 +212,10 @@ const Inventory = () => {
                     `Successfully added ${response.data.summary.successful} item(s) from image!`,
                     { duration: 5000 }
                 );
-                
+
                 // Show details of added items
                 if (response.data.items && response.data.items.length > 0) {
-                    const itemsList = response.data.items.map(item => 
+                    const itemsList = response.data.items.map(item =>
                         `${item.item_name}: ${item.stock_qty} units @ ₹${item.selling_price}`
                     ).join('\n');
                     console.log('Added items:\n', itemsList);
@@ -207,17 +236,17 @@ const Inventory = () => {
                 fetchInventory();
             }
         } catch (error) {
-            console.error('Error uploading image:', error);
-            toast.error(error.response?.data?.message || 'Failed to process image');
+            console.error('Error uploading file:', error);
+            toast.error(error.response?.data?.message || 'Failed to process file');
         } finally {
             setUploadingImage(false);
         }
     };
 
-    // BILL SCANNING - Step 1: Parse bill image
+    // BILL SCANNING - Step 1: Parse bill file
     const handleBillScan = async () => {
         if (!selectedImage) {
-            toast.error('Please select a bill image first');
+            toast.error('Please select a bill file first');
             return;
         }
 
@@ -232,9 +261,9 @@ const Inventory = () => {
                 // Store parsed items for confirmation
                 setParsedBillItems(response.data.items);
                 setBillConfidence(response.data.confidence);
-                
+
                 toast.success(response.message, { duration: 3000 });
-                
+
                 // Show low confidence warning
                 if (response.data.needsReview) {
                     toast.warning('Low confidence - Please review items carefully', { duration: 4000 });
@@ -242,7 +271,7 @@ const Inventory = () => {
             }
         } catch (error) {
             console.error('Error parsing bill:', error);
-            toast.error(error.response?.data?.message || 'Failed to parse bill image');
+            toast.error(error.response?.data?.message || 'Failed to parse bill file');
             setShowBillScanModal(false);
             setSelectedImage(null);
             setImagePreview(null);
@@ -306,8 +335,21 @@ const Inventory = () => {
     };
 
     const categories = [
-        'Grains & Oils', 'Beverages', 'Snacks', 'Dairy', 'Veg & Fruits', 
-        'Personal Care', 'Household', 'Cleaning', 'Spices', 'Kitchen Essentials', 'Other'
+        'Analgesics',
+        'Antibiotics',
+        'Antivirals',
+        'Antifungals',
+        'Antihistamines',
+        'Antipyretics',
+        'Cardiovascular',
+        'Dermatology',
+        'Diabetes',
+        'Gastrointestinal',
+        'Respiratory',
+        'Vitamins & Supplements',
+        'First Aid',
+        'Baby Care',
+        'Other'
     ];
 
     // Filter inventory based on selected filters
@@ -351,12 +393,12 @@ const Inventory = () => {
         const element = document.createElement('div');
         element.style.padding = '20px';
         element.style.fontFamily = 'Arial, sans-serif';
-        
+
         const now = new Date().toLocaleDateString();
         const totalCostValue = filteredInventory.reduce((sum, item) => sum + (item.stock_qty * (item.cost_price || item.price_per_unit * 0.8)), 0);
         const totalSellingValue = filteredInventory.reduce((sum, item) => sum + (item.stock_qty * (item.selling_price || item.price_per_unit)), 0);
         const totalPotentialProfit = totalSellingValue - totalCostValue;
-        
+
         element.innerHTML = `
             <div style="text-align: center; margin-bottom: 30px;">
                 <h1 style="color: #4F46E5; margin-bottom: 10px;">Inventory Report</h1>
@@ -411,9 +453,9 @@ const Inventory = () => {
                             <td style="padding: 10px; text-align: right; border: 1px solid #ddd;">₹${(item.stock_qty * (item.selling_price || item.price_per_unit)).toLocaleString()}</td>
                             <td style="padding: 10px; text-align: center; border: 1px solid #ddd;">
                                 <span style="padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; 
-                                    ${item.stock_qty <= 0 ? 'background: #FEE2E2; color: #991B1B;' : 
-                                      item.stock_qty <= (item.min_stock_level || 5) ? 'background: #FEF3C7; color: #92400E;' : 
-                                      'background: #D1FAE5; color: #065F46;'}">
+                                    ${item.stock_qty <= 0 ? 'background: #FEE2E2; color: #991B1B;' :
+                item.stock_qty <= (item.min_stock_level || 5) ? 'background: #FEF3C7; color: #92400E;' :
+                    'background: #D1FAE5; color: #065F46;'}">
                                     ${item.stock_qty <= 0 ? 'Out of Stock' : item.stock_qty <= (item.min_stock_level || 5) ? 'Low Stock' : 'In Stock'}
                                 </span>
                             </td>
@@ -438,15 +480,39 @@ const Inventory = () => {
         html2pdf().set(opt).from(element).save();
     };
 
+    if (!isAuthenticated) {
+        return (
+            <div className="flex items-center justify-center min-h-[60vh]">
+                <div className="card w-full max-w-md p-8 text-center space-y-6">
+                    <div className="mx-auto w-16 h-16 bg-neutral-100 dark:bg-neutral-800 rounded-full flex items-center justify-center">
+                        <Package className="w-8 h-8 text-black dark:text-white" />
+                    </div>
+                    <div>
+                        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Staff Access Only</h2>
+                        <p className="text-gray-500 dark:text-gray-400 text-sm">Please enter the staff passcode to access the inventory.</p>
+                    </div>
+                    <form onSubmit={handlePasscodeSubmit} className="space-y-4">
+                        <div>
+                            <input
+                                type="password"
+                                value={passcode}
+                                onChange={(e) => { setPasscode(e.target.value); setPasscodeError(''); }}
+                                placeholder="Enter passcode"
+                                className="w-full px-4 py-3 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 text-neutral-900 dark:text-neutral-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all shadow-sm"
+                            />
+                            {passcodeError && <p className="text-red-500 text-sm mt-2 text-left">{passcodeError}</p>}
+                        </div>
+                        <button type="submit" className="w-full bg-black dark:bg-white text-white dark:text-black py-3 rounded-xl font-medium hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors">
+                            Unlock Inventory
+                        </button>
+                    </form>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6">
-            <Toaster 
-                position="top-right"
-                toastOptions={{
-                    duration: 10000,
-                }}
-            />
-            
             {/* Header */}
             <div className="flex justify-between items-center">
                 <div>
@@ -559,7 +625,7 @@ const Inventory = () => {
                     const daysUntilExpiry = Math.ceil((new Date(item.expiry_date) - now) / (1000 * 60 * 60 * 24));
                     return daysUntilExpiry <= 30 && daysUntilExpiry >= 0;
                 });
-                
+
                 const expiredItems = inventory.filter(item => {
                     if (!item.expiry_date) return false;
                     return new Date(item.expiry_date) < now;
@@ -605,7 +671,7 @@ const Inventory = () => {
                                                 let urgencyColor = 'text-orange-700 dark:text-orange-300';
                                                 if (daysUntilExpiry <= 3) urgencyColor = 'text-red-700 dark:text-red-300';
                                                 else if (daysUntilExpiry <= 7) urgencyColor = 'text-orange-700 dark:text-orange-300';
-                                                
+
                                                 return (
                                                     <div key={item._id} className={`flex justify-between text-sm ${urgencyColor}`}>
                                                         <span className="font-medium">{item.item_name}</span>
@@ -649,7 +715,7 @@ const Inventory = () => {
                 <div className="flex justify-between items-center mb-4">
                     <h2 className="text-lg font-semibold">{t('inventory.inventoryItems')}</h2>
                     <div className="flex gap-2">
-                        <button 
+                        <button
                             onClick={() => setShowFilterModal(true)}
                             className="btn-secondary flex items-center gap-2"
                         >
@@ -661,7 +727,7 @@ const Inventory = () => {
                                 </span>
                             )}
                         </button>
-                        <button 
+                        <button
                             onClick={exportToPDF}
                             className="btn-secondary flex items-center gap-2"
                         >
@@ -692,163 +758,144 @@ const Inventory = () => {
                             <table className="min-w-full divide-y divide-gray-200">
                                 <thead className="bg-gray-50">
                                     <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('inventory.table.itemName')}</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('inventory.table.category')}</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('inventory.table.stockQty')}</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cost Price</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Selling Price</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Profit/Unit</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('inventory.table.totalValue')}</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('inventory.table.status')}</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expiry</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Medicine Name</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expiry Date</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Used For</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Prescription</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('common.actions')}</th>
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {filteredInventory.slice(0, itemsToShow).map((item) => (
-                                    <tr key={item._id}>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
-                                            {item.item_name}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
-                                            <span className="px-2 py-1 text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-full">
-                                                {item.category}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
-                                            {item.stock_qty} {item.unit || 'pieces'}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
-                                            ₹{item.cost_price || (item.price_per_unit * 0.8).toFixed(2)}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
-                                            ₹{item.selling_price || item.price_per_unit}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-green-600">
-                                            ₹{((item.selling_price || item.price_per_unit) - (item.cost_price || item.price_per_unit * 0.8)).toFixed(2)}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
-                                            ₹{(item.stock_qty * (item.selling_price || item.price_per_unit)).toLocaleString()}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                            {item.stock_qty <= item.min_stock_level ? (
-                                                <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded-full">
-                                                    {t('inventory.table.lowStock')}
-                                                </span>
-                                            ) : (
-                                                <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded-full">
-                                                    {t('inventory.table.inStock')}
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                            {item.expiry_date ? (() => {
-                                                const now = new Date();
-                                                const expiryDate = new Date(item.expiry_date);
-                                                const daysUntilExpiry = Math.ceil((expiryDate - now) / (1000 * 60 * 60 * 24));
-                                                
-                                                if (daysUntilExpiry < 0) {
-                                                    return (
+                                    {filteredInventory.slice(0, itemsToShow).map((item) => {
+                                        const expiryDate = item.expiry_date ? new Date(item.expiry_date) : null;
+                                        const now = new Date();
+                                        const daysUntilExpiry = expiryDate ? Math.ceil((expiryDate - now) / (1000 * 60 * 60 * 24)) : null;
+                                        const isExpired = daysUntilExpiry !== null && daysUntilExpiry < 0;
+                                        const isExpiringSoon = daysUntilExpiry !== null && daysUntilExpiry > 0 && daysUntilExpiry <= 30;
+
+                                        return (
+                                            <tr key={item._id} className={isExpired ? 'bg-red-50 dark:bg-red-900/10' : isExpiringSoon ? 'bg-yellow-50 dark:bg-yellow-900/10' : ''}>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">
+                                                    {item.item_name}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
+                                                    <span className="px-2 py-1 text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 rounded-full">
+                                                        {item.category}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
+                                                    <div>
+                                                        {expiryDate ? expiryDate.toLocaleDateString() : 'N/A'}
+                                                    </div>
+                                                    {isExpired && (
                                                         <span className="px-2 py-1 text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300 rounded-full">
-                                                            Expired
+                                                            EXPIRED
                                                         </span>
-                                                    );
-                                                } else if (daysUntilExpiry <= 3) {
-                                                    return (
-                                                        <span className="px-2 py-1 text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300 rounded-full">
-                                                            {daysUntilExpiry}d left 🔥
-                                                        </span>
-                                                    );
-                                                } else if (daysUntilExpiry <= 7) {
-                                                    return (
-                                                        <span className="px-2 py-1 text-xs font-medium bg-orange-100 dark:bg-orange-900/30 text-orange-800 dark:text-orange-300 rounded-full">
-                                                            {daysUntilExpiry}d left
-                                                        </span>
-                                                    );
-                                                } else if (daysUntilExpiry <= 30) {
-                                                    return (
+                                                    )}
+                                                    {isExpiringSoon && (
                                                         <span className="px-2 py-1 text-xs font-medium bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300 rounded-full">
-                                                            {daysUntilExpiry}d left
+                                                            Expires in {daysUntilExpiry}d
                                                         </span>
-                                                    );
-                                                } else {
-                                                    return (
-                                                        <span className="text-xs text-gray-500 dark:text-gray-400">
-                                                            {expiryDate.toLocaleDateString()}
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
+                                                    {item.stock_qty} {item.unit || 'pieces'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
+                                                    ₹{item.selling_price || item.price_per_unit}
+                                                </td>
+                                                <td className="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">
+                                                    <div className="max-w-xs truncate" title={item.cause}>
+                                                        {item.cause || 'N/A'}
+                                                    </div>
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                                    {item.prescription_required ? (
+                                                        <span className="px-2 py-1 text-xs font-medium bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300 rounded-full">
+                                                            Yes
                                                         </span>
-                                                    );
-                                                }
-                                            })() : (
-                                                <span className="text-xs text-gray-400 dark:text-gray-500">-</span>
-                                            )}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                            <div className="flex gap-2">
-                                                <button
-                                                    onClick={() => {
-                                                        setEditingItem(item);
-                                                        setFormData({
-                                                            item_name: item.item_name,
-                                                            stock_qty: item.stock_qty,
-                                                            cost_price: item.cost_price || item.price_per_unit * 0.8,
-                                                            selling_price: item.selling_price || item.price_per_unit,
-                                                            price_per_unit: item.price_per_unit,
-                                                            description: item.description || '',
-                                                            category: item.category || '',
-                                                            min_stock_level: item.min_stock_level || 0,
-                                                            unit: item.unit || 'piece',
-                                                            expiry_date: item.expiry_date ? new Date(item.expiry_date).toISOString().split('T')[0] : null,
-                                                            expected_usage_days: item.expected_usage_days || '',
-                                                            barcode: item.barcode || ''
-                                                        });
-                                                        setShowModal(true);
-                                                    }}
-                                                    className="text-black dark:text-white hover:text-indigo-900"
-                                                    title={t('inventory.editItem')}
-                                                >
-                                                    <Edit className="h-4 w-4" />
-                                                </button>
-                                                <button 
-                                                    onClick={() => handleDelete(item._id)}
-                                                    className="text-red-600 hover:text-red-900"
-                                                    title={t('common.delete')}
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    
-                    {/* Load More Button */}
-                    {filteredInventory.length > itemsToShow && (
-                        <div className="mt-4 text-center">
-                            <button
-                                onClick={() => setItemsToShow(prev => prev + 15)}
-                                className="btn-secondary inline-flex items-center gap-2"
-                            >
-                                <Package className="h-4 w-4" />
-                                Load More ({filteredInventory.length - itemsToShow} remaining)
-                            </button>
+                                                    ) : (
+                                                        <span className="px-2 py-1 text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 rounded-full">
+                                                            No
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                    <div className="flex gap-2">
+                                                        <button
+                                                            onClick={() => {
+                                                                setEditingItem(item);
+                                                                setFormData({
+                                                                    item_name: item.item_name || '',
+                                                                    medicine_name: item.medicine_name || item.item_name || '',
+                                                                    stock_qty: item.stock_qty || 0,
+                                                                    quantity: item.quantity || item.stock_qty || 0,
+                                                                    cost_price: item.cost_price || 0,
+                                                                    selling_price: item.selling_price || 0,
+                                                                    price_per_unit: item.price_per_unit || item.selling_price || 0,
+                                                                    description: item.description || '',
+                                                                    category: item.category || 'Other',
+                                                                    min_stock_level: item.min_stock_level || 5,
+                                                                    unit: item.unit || 'tablet',
+                                                                    expiry_date: item.expiry_date ? new Date(item.expiry_date).toISOString().split('T')[0] : '',
+                                                                    cause: item.cause || '',
+                                                                    how_to_use: item.how_to_use || '',
+                                                                    side_effects: item.side_effects || '',
+                                                                    disclaimer: item.disclaimer || 'Consult a doctor before prolonged use',
+                                                                    prescription_required: item.prescription_required || false
+                                                                });
+                                                                setShowModal(true);
+                                                            }}
+                                                            className="text-black dark:text-white hover:text-indigo-900"
+                                                            title={t('inventory.editItem')}
+                                                        >
+                                                            <Edit className="h-4 w-4" />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDelete(item._id)}
+                                                            className="text-red-600 hover:text-red-900"
+                                                            title={t('common.delete')}
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         </div>
-                    )}
-                    
-                    {/* Show All Button (if more than 30 items) */}
-                    {filteredInventory.length > 30 && itemsToShow < filteredInventory.length && (
-                        <div className="mt-2 text-center">
-                            <button
-                                onClick={() => setItemsToShow(filteredInventory.length)}
-                                className="text-sm text-black dark:text-white hover:text-black dark:text-white"
-                            >
-                                Show All {filteredInventory.length} Items
-                            </button>
-                        </div>
-                    )}
-                </>
-            )}
+
+                        {/* Load More Button */}
+                        {filteredInventory.length > itemsToShow && (
+                            <div className="mt-4 text-center">
+                                <button
+                                    onClick={() => setItemsToShow(prev => prev + 15)}
+                                    className="btn-secondary inline-flex items-center gap-2"
+                                >
+                                    <Package className="h-4 w-4" />
+                                    Load More ({filteredInventory.length - itemsToShow} remaining)
+                                </button>
+                            </div>
+                        )}
+
+                        {/* Show All Button (if more than 30 items) */}
+                        {filteredInventory.length > 30 && itemsToShow < filteredInventory.length && (
+                            <div className="mt-2 text-center">
+                                <button
+                                    onClick={() => setItemsToShow(filteredInventory.length)}
+                                    className="text-sm text-black dark:text-white hover:text-black dark:text-white"
+                                >
+                                    Show All {filteredInventory.length} Items
+                                </button>
+                            </div>
+                        )}
+                    </>
+                )}
             </div>
 
             {/* Bill Scanner Modal */}
@@ -862,7 +909,7 @@ const Inventory = () => {
                                     Scan Wholesale Bill
                                 </h3>
                                 <p className="text-sm text-gray-600 mt-1">
-                                    Upload bill image → AI extracts items → Review → Confirm to add
+                                    Upload bill file → AI extracts items → Review → Confirm to add
                                 </p>
                             </div>
                             <button
@@ -880,16 +927,26 @@ const Inventory = () => {
                         </div>
 
                         {!parsedBillItems ? (
-                            /* Step 1: Upload Bill Image */
+                            /* Step 1: Upload Bill File */
                             <div className="space-y-6">
                                 <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-green-500 transition-colors">
-                                    {imagePreview ? (
+                                    {selectedImage ? (
                                         <div className="space-y-4">
-                                            <img 
-                                                src={imagePreview} 
-                                                alt="Bill Preview" 
-                                                className="max-h-96 mx-auto rounded-lg shadow-md"
-                                            />
+                                            {imagePreview && selectedImage.type.startsWith('image/') ? (
+                                                <img
+                                                    src={imagePreview}
+                                                    alt="Bill Preview"
+                                                    className="max-h-96 mx-auto rounded-lg shadow-md"
+                                                />
+                                            ) : (
+                                                <div className="bg-gray-100 rounded-lg p-8">
+                                                    <FileText className="h-24 w-24 mx-auto text-gray-600 mb-4" />
+                                                    <p className="text-lg font-medium text-gray-800">{selectedImage.name}</p>
+                                                    <p className="text-sm text-gray-500">
+                                                        {(selectedImage.size / 1024 / 1024).toFixed(2)} MB • {selectedImage.type || 'Unknown type'}
+                                                    </p>
+                                                </div>
+                                            )}
                                             <button
                                                 onClick={() => {
                                                     setSelectedImage(null);
@@ -897,17 +954,17 @@ const Inventory = () => {
                                                 }}
                                                 className="text-red-600 hover:text-red-700 text-sm font-medium"
                                             >
-                                                Remove Image
+                                                Remove File
                                             </button>
                                         </div>
                                     ) : (
                                         <div>
                                             <FileText className="h-16 w-16 mx-auto text-gray-400 mb-4" />
                                             <p className="text-gray-600 mb-2">Upload wholesale purchase bill</p>
-                                            <p className="text-sm text-gray-500">PNG, JPG, GIF up to 10MB</p>
+                                            <p className="text-sm text-gray-500">PNG, JPG, GIF, PDF, Excel, CSV up to 10MB</p>
                                             <input
                                                 type="file"
-                                                accept="image/*"
+                                                accept="image/*,.pdf,.xlsx,.xls,.csv"
                                                 onChange={handleImageSelect}
                                                 className="hidden"
                                                 id="bill-upload"
@@ -916,7 +973,7 @@ const Inventory = () => {
                                                 htmlFor="bill-upload"
                                                 className="mt-4 inline-block bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 cursor-pointer transition-colors"
                                             >
-                                                Select Bill Image
+                                                Select Bill File
                                             </label>
                                         </div>
                                     )}
@@ -971,7 +1028,7 @@ const Inventory = () => {
                                         <div>
                                             <h4 className="font-semibold text-blue-900">✅ Extracted {parsedBillItems.length} item(s) from bill</h4>
                                             <p className="text-sm text-black dark:text-white mt-1">
-                                                Confidence: {(billConfidence * 100).toFixed(0)}% 
+                                                Confidence: {(billConfidence * 100).toFixed(0)}%
                                                 {billConfidence < 0.7 && ' - Please review carefully'}
                                             </p>
                                         </div>
@@ -982,11 +1039,15 @@ const Inventory = () => {
                                     <table className="w-full">
                                         <thead className="bg-gray-50">
                                             <tr>
-                                                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Item Name</th>
+                                                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Medicine Name</th>
                                                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Quantity</th>
                                                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cost Price (CP)</th>
                                                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Selling Price (SP)</th>
                                                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Category</th>
+                                                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Used For</th>
+                                                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">How To Use</th>
+                                                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Side Effects</th>
+                                                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Rx Required</th>
                                                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Actions</th>
                                             </tr>
                                         </thead>
@@ -1044,18 +1105,50 @@ const Inventory = () => {
                                                             onChange={(e) => handleEditBillItem(index, 'category', e.target.value)}
                                                             className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
                                                         >
-                                                            <option value="Grains & Oils">Grains & Oils</option>
-                                                            <option value="Beverages">Beverages</option>
-                                                            <option value="Snacks">Snacks</option>
-                                                            <option value="Dairy">Dairy</option>
-                                                            <option value="Veg & Fruits">Veg & Fruits</option>
-                                                            <option value="Personal Care">Personal Care</option>
-                                                            <option value="Household">Household</option>
-                                                            <option value="Cleaning">Cleaning</option>
-                                                            <option value="Spices">Spices</option>
-                                                            <option value="Kitchen Essentials">Kitchen Essentials</option>
+                                                            <option value="Analgesics">Analgesics</option>
+                                                            <option value="Antibiotics">Antibiotics</option>
+                                                            <option value="Supplements">Supplements</option>
+                                                            <option value="First Aid">First Aid</option>
+                                                            <option value="Syrups">Syrups</option>
+                                                            <option value="Ointments">Ointments</option>
+                                                            <option value="Medical Devices">Medical Devices</option>
                                                             <option value="Other">Other</option>
                                                         </select>
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <input
+                                                            type="text"
+                                                            value={item.cause || ''}
+                                                            onChange={(e) => handleEditBillItem(index, 'cause', e.target.value)}
+                                                            className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                                                            placeholder="Used For"
+                                                        />
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <input
+                                                            type="text"
+                                                            value={item.how_to_use || ''}
+                                                            onChange={(e) => handleEditBillItem(index, 'how_to_use', e.target.value)}
+                                                            className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                                                            placeholder="How To Use"
+                                                        />
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <input
+                                                            type="text"
+                                                            value={item.side_effects || ''}
+                                                            onChange={(e) => handleEditBillItem(index, 'side_effects', e.target.value)}
+                                                            className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                                                            placeholder="Side Effects"
+                                                        />
+                                                    </td>
+                                                    <td className="px-4 py-3 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={item.prescription_required || false}
+                                                            onChange={(e) => handleEditBillItem(index, 'prescription_required', e.target.checked)}
+                                                            className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
+                                                        />
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         <button
@@ -1133,10 +1226,10 @@ const Inventory = () => {
                             <div>
                                 <h3 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
                                     <Image className="h-6 w-6 text-black dark:text-white" />
-                                    Upload Inventory Image
+                                    Upload Inventory File
                                 </h3>
                                 <p className="text-sm text-gray-600 mt-1">
-                                    Upload an image with product details (name, quantity, cost price, selling price, category)
+                                    Upload a file with product details (name, quantity, cost price, selling price, category)
                                 </p>
                             </div>
                             <button
@@ -1154,13 +1247,23 @@ const Inventory = () => {
                         <div className="space-y-6">
                             {/* Image Upload Area */}
                             <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-black dark:border-white transition-colors">
-                                {imagePreview ? (
+                                {selectedImage ? (
                                     <div className="space-y-4">
-                                        <img 
-                                            src={imagePreview} 
-                                            alt="Preview" 
-                                            className="max-h-96 mx-auto rounded-lg shadow-md"
-                                        />
+                                        {imagePreview && selectedImage.type.startsWith('image/') ? (
+                                            <img
+                                                src={imagePreview}
+                                                alt="Preview"
+                                                className="max-h-96 mx-auto rounded-lg shadow-md"
+                                            />
+                                        ) : (
+                                            <div className="bg-gray-100 rounded-lg p-8">
+                                                <FileText className="h-24 w-24 mx-auto text-gray-600 mb-4" />
+                                                <p className="text-lg font-medium text-gray-800">{selectedImage.name}</p>
+                                                <p className="text-sm text-gray-500">
+                                                    {(selectedImage.size / 1024 / 1024).toFixed(2)} MB • {selectedImage.type || 'Unknown type'}
+                                                </p>
+                                            </div>
+                                        )}
                                         <button
                                             onClick={() => {
                                                 setSelectedImage(null);
@@ -1168,17 +1271,17 @@ const Inventory = () => {
                                             }}
                                             className="text-red-600 hover:text-red-700 text-sm font-medium"
                                         >
-                                            Remove Image
+                                            Remove File
                                         </button>
                                     </div>
                                 ) : (
                                     <div>
                                         <Image className="h-16 w-16 mx-auto text-gray-400 mb-4" />
                                         <p className="text-gray-600 mb-2">Click to upload or drag and drop</p>
-                                        <p className="text-sm text-gray-500">PNG, JPG, GIF up to 10MB</p>
+                                        <p className="text-sm text-gray-500">PNG, JPG, GIF, PDF, Excel, CSV up to 10MB</p>
                                         <input
                                             type="file"
-                                            accept="image/*"
+                                            accept="image/*,.pdf,.xlsx,.xls,.csv"
                                             onChange={handleImageSelect}
                                             className="hidden"
                                             id="image-upload"
@@ -1187,7 +1290,7 @@ const Inventory = () => {
                                             htmlFor="image-upload"
                                             className="mt-4 inline-block bg-black dark:bg-white text-white dark:text-black dark:text-black px-6 py-2 rounded-lg hover:bg-neutral-800 dark:hover:bg-neutral-200 cursor-pointer transition-colors"
                                         >
-                                            Select Image
+                                            Select File
                                         </label>
                                     </div>
                                 )}
@@ -1195,9 +1298,9 @@ const Inventory = () => {
 
                             {/* Info Box */}
                             <div className="bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg p-4">
-                                <h4 className="font-semibold text-blue-900 mb-2">📋 Image Requirements:</h4>
+                                <h4 className="font-semibold text-blue-900 mb-2">📋 File Requirements:</h4>
                                 <ul className="text-sm text-black dark:text-white space-y-1">
-                                    <li>• Product name clearly visible</li>
+                                    <li>• Product name clearly visible (images) or in columns (spreadsheets)</li>
                                     <li>• Quantity/Stock information</li>
                                     <li>• Cost Price (CP) - what you paid</li>
                                     <li>• Selling Price (SP) - what customers pay</li>
@@ -1256,17 +1359,22 @@ const Inventory = () => {
                                         setEditingItem(null);
                                         setFormData({
                                             item_name: '',
+                                            medicine_name: '',
                                             stock_qty: 0,
+                                            quantity: 0,
                                             cost_price: 0,
                                             selling_price: 0,
                                             price_per_unit: 0,
                                             description: '',
-                                            category: '',
-                                            min_stock_level: 0,
-                                            unit: 'piece',
-                                            expiry_date: null,
-                                            expected_usage_days: '',
-                                            barcode: ''
+                                            category: 'Other',
+                                            min_stock_level: 5,
+                                            unit: 'tablet',
+                                            expiry_date: '',
+                                            cause: '',
+                                            how_to_use: '',
+                                            side_effects: '',
+                                            disclaimer: 'Consult a doctor before prolonged use',
+                                            prescription_required: false
                                         });
                                     }}
                                     className="text-gray-400 hover:text-gray-600"
@@ -1311,12 +1419,16 @@ const Inventory = () => {
                                             className="input-field"
                                             required
                                         >
+                                            <option value="tablet">Tablet</option>
+                                            <option value="capsule">Capsule</option>
+                                            <option value="bottle">Bottle</option>
+                                            <option value="strip">Strip</option>
                                             <option value="piece">Piece</option>
-                                            <option value="kg">Kilogram (kg)</option>
-                                            <option value="litre">Litre</option>
+                                            <option value="ml">ML</option>
+                                            <option value="mg">MG</option>
                                         </select>
                                         <p className="text-xs text-gray-500 mt-1">
-                                            Rice, Dal → kg | Oil, Milk → litre | Eggs → piece
+                                            Select the appropriate unit for the medicine
                                         </p>
                                     </div>
                                 </div>
@@ -1389,8 +1501,8 @@ const Inventory = () => {
                                             value={formData.cost_price}
                                             onChange={(e) => {
                                                 const costPrice = parseFloat(e.target.value) || 0;
-                                                setFormData({ 
-                                                    ...formData, 
+                                                setFormData({
+                                                    ...formData,
                                                     cost_price: costPrice,
                                                     price_per_unit: formData.selling_price // Keep backward compatibility
                                                 });
@@ -1409,8 +1521,8 @@ const Inventory = () => {
                                             value={formData.selling_price}
                                             onChange={(e) => {
                                                 const sellingPrice = parseFloat(e.target.value) || 0;
-                                                setFormData({ 
-                                                    ...formData, 
+                                                setFormData({
+                                                    ...formData,
                                                     selling_price: sellingPrice,
                                                     price_per_unit: sellingPrice // Keep backward compatibility
                                                 });
@@ -1435,7 +1547,7 @@ const Inventory = () => {
                                             <div>
                                                 <span className="font-medium text-green-700">Profit Margin:</span>
                                                 <span className="ml-2 text-green-600">
-                                                    {formData.selling_price > 0 ? 
+                                                    {formData.selling_price > 0 ?
                                                         ((formData.selling_price - formData.cost_price) / formData.selling_price * 100).toFixed(2) : 0}%
                                                 </span>
                                             </div>
@@ -1485,52 +1597,92 @@ const Inventory = () => {
                                     />
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">Expiry Date (Optional)</label>
-                                        <input
-                                            type="date"
-                                            value={formData.expiry_date || ''}
-                                            onChange={(e) => setFormData({ ...formData, expiry_date: e.target.value })}
-                                            className="input-field"
-                                            min={new Date().toISOString().split('T')[0]}
-                                        />
-                                        <p className="text-xs text-gray-500 mt-1">
-                                            AI will suggest discounts before expiry.
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">Lifecycle (Days)</label>
-                                        <input
-                                            type="number"
-                                            value={formData.expected_usage_days}
-                                            onChange={(e) => setFormData({ ...formData, expected_usage_days: e.target.value })}
-                                            className="input-field"
-                                            min="0"
-                                            placeholder="e.g. 15 for a soap"
-                                        />
-                                        <p className="text-xs text-gray-500 mt-1">
-                                            AI instantly suggests refills.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {/* Barcode */}
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 dark:text-white flex items-center gap-1.5">
-                                        Barcode
-                                        <span className="text-[10px] font-normal text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded-full">Optional · For camera scanner</span>
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        Expiry Date <span className="text-red-500">*</span>
                                     </label>
                                     <input
-                                        type="text"
-                                        value={formData.barcode || ''}
-                                        onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                                        className="input-field font-mono"
-                                        placeholder="e.g. 8901030865428"
+                                        type="date"
+                                        value={formData.expiry_date || ''}
+                                        onChange={(e) => setFormData({ ...formData, expiry_date: e.target.value })}
+                                        className="input-field"
+                                        min={new Date().toISOString().split('T')[0]}
+                                        required
                                     />
                                     <p className="text-xs text-gray-500 mt-1">
-                                        Scan or type the barcode number from the product packaging. Used by the POS camera scanner to auto-add items to cart.
+                                        Medicine expiry date is required
                                     </p>
+                                </div>
+
+                                {/* Medicine-specific fields */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        Used For / Cause <span className="text-red-500">*</span>
+                                    </label>
+                                    <textarea
+                                        value={formData.cause}
+                                        onChange={(e) => setFormData({ ...formData, cause: e.target.value })}
+                                        className="input-field"
+                                        placeholder="e.g., Used for fever and mild pain relief"
+                                        rows="2"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        How To Use <span className="text-red-500">*</span>
+                                    </label>
+                                    <textarea
+                                        value={formData.how_to_use}
+                                        onChange={(e) => setFormData({ ...formData, how_to_use: e.target.value })}
+                                        className="input-field"
+                                        placeholder="e.g., Take after food, 1 tablet every 6 hours"
+                                        rows="2"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        Side Effects <span className="text-red-500">*</span>
+                                    </label>
+                                    <textarea
+                                        value={formData.side_effects}
+                                        onChange={(e) => setFormData({ ...formData, side_effects: e.target.value })}
+                                        className="input-field"
+                                        placeholder="e.g., Nausea, dizziness in rare cases"
+                                        rows="2"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        Disclaimer <span className="text-red-500">*</span>
+                                    </label>
+                                    <textarea
+                                        value={formData.disclaimer}
+                                        onChange={(e) => setFormData({ ...formData, disclaimer: e.target.value })}
+                                        className="input-field"
+                                        placeholder="e.g., Consult a doctor before prolonged use"
+                                        rows="2"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="flex items-center space-x-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={formData.prescription_required}
+                                            onChange={(e) => setFormData({ ...formData, prescription_required: e.target.checked })}
+                                            className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                        />
+                                        <span className="text-sm font-medium text-gray-700">
+                                            Prescription Required
+                                        </span>
+                                    </label>
                                 </div>
 
                                 <div className="flex justify-end gap-3 pt-4">

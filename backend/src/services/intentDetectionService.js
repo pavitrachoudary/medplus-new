@@ -6,12 +6,12 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
  */
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-const model = genAI.getGenerativeModel({ 
-    model: 'gemini-2.5-flash',
-    generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.2,
-    }
+const model = genAI.getGenerativeModel({
+  model: 'gemini-2.5-flash',
+  generationConfig: {
+    responseMimeType: "application/json",
+    temperature: 0.2,
+  }
 });
 
 class IntentDetectionService {
@@ -21,7 +21,7 @@ class IntentDetectionService {
   async detectIntent(message, userType = 'retailer') {
     try {
       const prompt = `
-You are an intent classifier for a business management system called Smart Kirana.
+You are an intent classifier for a medical store management system called MediTrack.
 Analyze this user message and determine what they want: "${message}"
 
 User Type: ${userType}
@@ -73,7 +73,7 @@ Return JSON:
       const result = await model.generateContent(prompt);
       const response = await result.response;
       const intent = JSON.parse(response.text());
-      
+
       return {
         intent_type: intent.intent_type || 'clarify',
         tools: intent.tools || [],
@@ -83,7 +83,7 @@ Return JSON:
         needs_clarification: intent.needs_clarification || false,
         clarification_message: intent.clarification_message || null
       };
-      
+
     } catch (error) {
       console.error('Gemini Intent detection error:', error);
       return this.fallbackIntentDetection(message);
@@ -95,7 +95,7 @@ Return JSON:
    */
   fallbackIntentDetection(message) {
     const lowerMessage = message.toLowerCase();
-    
+
     if (lowerMessage.match(/profit|revenue|sales.*today/)) {
       return { intent_type: 'query', tools: ['getTodaysProfit'], action: null, params: {}, confidence: 0.8 };
     }
@@ -111,7 +111,7 @@ Return JSON:
     if (lowerMessage.match(/bill|sale|sell/)) {
       return { intent_type: 'action', tools: [], action: 'create_sale', params: {}, confidence: 0.7 };
     }
-    
+
     return {
       intent_type: 'clarify',
       tools: [],

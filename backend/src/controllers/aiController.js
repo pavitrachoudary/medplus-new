@@ -1,12 +1,12 @@
 /**
- * AI Controller - Smart AI Assistant for Shopkeepers
- * Provides contextual responses for business management tasks
- * Integrates with inventory, sales, customers, and expenses data
+ * AI Controller - Smart AI Assistant for Medical Store
+ * Provides contextual responses for medical store management tasks
+ * Integrates with medicine inventory and sales data
  */
 
 // AI Message Processing Function
 const processAIMessage = async (message, userId, context, models) => {
-  const { Inventory, Sale, Customer, Expense } = models;
+  const { Inventory, Sale } = models;
   const lowerMessage = message.toLowerCase();
 
   try {
@@ -53,34 +53,19 @@ const processAIMessage = async (message, userId, context, models) => {
       };
     }
 
-    // Customer-related queries
-    if (lowerMessage.includes('customer') || lowerMessage.includes('client')) {
-      const customers = await Customer.find({ user_id: userId });
-      const customersWithCredit = customers.filter(c => c.credit_balance > 0);
-
-      return {
-        text: `Customer overview:\n• Total customers: ${customers.length}\n• Customers with credit: ${customersWithCredit.length}\n• Total credit outstanding: ₹${customersWithCredit.reduce((sum, c) => sum + c.credit_balance, 0)}`,
-        context: 'customers',
-        suggestions: ['Show customer details', 'Add new customer', 'Update credit balance'],
-        needsBackend: false
-      };
-    }
-
-    // Expense-related queries
-    if (lowerMessage.includes('expense') || lowerMessage.includes('cost') || lowerMessage.includes('spending')) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const expenses = await Expense.find({
-        user_id: userId,
-        date: { $gte: today }
+    // Medicine-related queries
+    if (lowerMessage.includes('medicine') || lowerMessage.includes('drug') || lowerMessage.includes('prescription')) {
+      const medicines = await Inventory.find({ user_id: userId });
+      const expiringMedicines = medicines.filter(item => {
+        const expiryDate = new Date(item.expiry_date);
+        const daysUntilExpiry = Math.ceil((expiryDate - new Date()) / (1000 * 60 * 60 * 24));
+        return daysUntilExpiry <= 30 && daysUntilExpiry > 0;
       });
 
-      const totalToday = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-
       return {
-        text: `Today's expenses:\n• Total expenses: ₹${totalToday}\n• Number of transactions: ${expenses.length}\n• Categories: ${[...new Set(expenses.map(e => e.category))].join(', ') || 'None today'}`,
-        context: 'expenses',
-        suggestions: ['Show expense categories', 'Add new expense', 'Monthly expense report'],
+        text: `Medicine inventory overview:\n• Total medicines: ${medicines.length}\n• Medicines expiring soon (30 days): ${expiringMedicines.length}\n• Low stock items: ${medicines.filter(m => m.stock_qty <= 5).length}`,
+        context: 'medicines',
+        suggestions: ['Show expiring medicines', 'Check low stock', 'Add new medicine'],
         needsBackend: false
       };
     }
@@ -88,9 +73,9 @@ const processAIMessage = async (message, userId, context, models) => {
     // Help and guidance
     if (lowerMessage.includes('help') || lowerMessage.includes('what can you do')) {
       return {
-        text: "I can help you with:\n\n📦 **Inventory Management**\n• Check stock levels\n• Identify low stock items\n• Add new products\n\n💰 **Sales Tracking**\n• Daily sales reports\n• Transaction history\n• Revenue analysis\n\n👥 **Customer Management**\n• Customer information\n• Credit tracking\n• Contact details\n\n💸 **Expense Management**\n• Track daily expenses\n• Category analysis\n• Cost optimization\n\nJust ask me anything about your business!",
+        text: "I can help you with:\n\n💊 **Medicine Inventory Management**\n• Check medicine stock levels\n• Identify expiring medicines\n• Track low stock items\n• Add new medicines\n\n💰 **Sales Tracking**\n• Daily sales reports\n• Transaction history\n• Revenue analysis\n• Payment method breakdown\n\n📊 **Business Insights**\n• Best-selling medicines\n• Stock alerts\n• Sales trends\n\nJust ask me anything about your medical store!",
         context: 'help',
-        suggestions: ['Show inventory', 'Today\'s sales', 'Customer list', 'Expense summary'],
+        suggestions: ['Show inventory', 'Today\'s sales', 'Expiring medicines', 'Low stock items'],
         needsBackend: false
       };
     }
@@ -107,24 +92,24 @@ const processAIMessage = async (message, userId, context, models) => {
       }
 
       advice += "💡 **General Tips**:\n";
-      advice += "• Keep track of your best-selling items\n";
-      advice += "• Monitor customer credit balances regularly\n";
-      advice += "• Review expenses weekly to identify cost-saving opportunities\n";
-      advice += "• Maintain good relationships with regular customers";
+      advice += "• Keep track of your best-selling medicines\n";
+      advice += "• Monitor medicine expiry dates regularly\n";
+      advice += "• Maintain proper stock levels for essential medicines\n";
+      advice += "• Keep prescription records organized";
 
       return {
         text: advice,
         context: 'advice',
-        suggestions: ['Check low stock items', 'Show best sellers', 'Customer credit report'],
+        suggestions: ['Check low stock items', 'Show best sellers', 'Expiring medicines'],
         needsBackend: false
       };
     }
 
     // Default response for unrecognized queries
     return {
-      text: "I understand you're asking about: \"" + message + "\"\n\nI can help you with inventory, sales, customers, and expenses. Could you be more specific about what you'd like to know?",
+      text: "I understand you're asking about: \"" + message + "\"\n\nI can help you with medicine inventory, sales, and business insights. Could you be more specific about what you'd like to know?",
       context: 'general',
-      suggestions: ['Show inventory', 'Today\'s sales', 'Customer information', 'Expense summary'],
+      suggestions: ['Show inventory', 'Today\'s sales', 'Expiring medicines', 'Low stock items'],
       needsBackend: false
     };
 
@@ -247,15 +232,11 @@ const aiController = {
       // Import models for data fetching
       const Inventory = require('../models/Inventory');
       const Sale = require('../models/Sale');
-      const Customer = require('../models/Customer');
-      const Expense = require('../models/Expense');
 
       // Process the message and generate contextual response
       const response = await processAIMessage(message, userId, context, {
         Inventory,
-        Sale,
-        Customer,
-        Expense
+        Sale
       });
 
       res.status(200).json({

@@ -15,14 +15,14 @@ const inventoryController = {
     try {
       const userId = req.user._id;
       const { page = 1, limit = 10, search, low_stock } = req.query;
-      
+
       // Build filter object
       const filter = { user_id: userId };
-      
+
       if (search) {
         filter.item_name = new RegExp(search, 'i');
       }
-      
+
       if (low_stock === 'true') {
         filter.$expr = { $lte: ['$stock_qty', '$min_stock_level'] };
       }
@@ -60,7 +60,7 @@ const inventoryController = {
     try {
       const { id } = req.params;
       const userId = req.user._id;
-      
+
       const item = await Inventory.findOne({ _id: id, user_id: userId })
         .populate('user_id', 'name shop_name');
 
@@ -101,19 +101,25 @@ const inventoryController = {
       }
 
       const userId = req.user._id;
-      const { 
-        item_name, 
-        stock_qty, 
-        cost_price, 
-        selling_price, 
+      const {
+        item_name,
+        stock_qty,
+        cost_price,
+        selling_price,
         price_per_unit, // For backward compatibility
-        min_stock_level, 
-        category, 
+        min_stock_level,
+        category,
         description,
         unit,
         expiry_date,
         expected_usage_days,
-        barcode
+        barcode,
+        // Medicine-specific fields
+        cause,
+        how_to_use,
+        side_effects,
+        disclaimer,
+        prescription_required
       } = req.body;
 
       // Validate quantity
@@ -126,7 +132,7 @@ const inventoryController = {
       }
 
       const parsedQty = parseFloat(stock_qty);
-      
+
       if (!isValidQuantity(parsedQty)) {
         return res.status(400).json({
           success: false,
@@ -165,8 +171,8 @@ const inventoryController = {
       }
 
       // Check if item already exists for this user
-      const existingItem = await Inventory.findOne({ 
-        user_id: userId, 
+      const existingItem = await Inventory.findOne({
+        user_id: userId,
         item_name: { $regex: new RegExp(`^${item_name}$`, 'i') }
       });
 
@@ -189,10 +195,16 @@ const inventoryController = {
         min_stock_level: min_stock_level || 5,
         category: category || 'Other',
         description: description || '',
-        unit: unit || 'piece', // Default to piece for backward compatibility
+        unit: unit || 'tablet',
         expiry_date: expiry_date || null,
         expected_usage_days: expected_usage_days || null,
-        barcode: barcode || null
+        barcode: barcode || null,
+        // Medicine-specific fields
+        cause: cause || '',
+        how_to_use: how_to_use || '',
+        side_effects: side_effects || '',
+        disclaimer: disclaimer || 'Consult a doctor before prolonged use',
+        prescription_required: prescription_required || false
       });
 
       await item.save();
@@ -232,25 +244,31 @@ const inventoryController = {
 
       const { id } = req.params;
       const userId = req.user._id;
-      const { 
-        item_name, 
-        stock_qty, 
-        cost_price, 
-        selling_price, 
+      const {
+        item_name,
+        stock_qty,
+        cost_price,
+        selling_price,
         price_per_unit, // For backward compatibility
-        min_stock_level, 
-        category, 
+        min_stock_level,
+        category,
         description,
         unit,
         expiry_date,
         expected_usage_days,
-        barcode
+        barcode,
+        // Medicine-specific fields
+        cause,
+        how_to_use,
+        side_effects,
+        disclaimer,
+        prescription_required
       } = req.body;
 
       // Validate quantity if provided
       if (stock_qty !== undefined && stock_qty !== null && stock_qty !== '') {
         const parsedQty = parseFloat(stock_qty);
-        
+
         if (!isValidQuantity(parsedQty)) {
           return res.status(400).json({
             success: false,
@@ -264,7 +282,14 @@ const inventoryController = {
       let updateData = { item_name, min_stock_level, category, description, unit, expiry_date };
       if (expected_usage_days !== undefined) updateData.expected_usage_days = expected_usage_days || null;
       if (barcode !== undefined) updateData.barcode = barcode || null;
-      
+
+      // Medicine-specific fields
+      if (cause !== undefined) updateData.cause = cause;
+      if (how_to_use !== undefined) updateData.how_to_use = how_to_use;
+      if (side_effects !== undefined) updateData.side_effects = side_effects;
+      if (disclaimer !== undefined) updateData.disclaimer = disclaimer;
+      if (prescription_required !== undefined) updateData.prescription_required = prescription_required;
+
       // Normalize stock quantity if provided
       if (stock_qty !== undefined && stock_qty !== null && stock_qty !== '') {
         const parsedQty = parseFloat(stock_qty);
@@ -275,12 +300,12 @@ const inventoryController = {
         // New pricing structure
         if (cost_price !== undefined) updateData.cost_price = cost_price;
         if (selling_price !== undefined) updateData.selling_price = selling_price;
-        
+
         // Validate that selling price is higher than cost price
         const currentItem = await Inventory.findOne({ _id: id, user_id: userId });
         const finalCostPrice = cost_price !== undefined ? cost_price : currentItem.cost_price;
         const finalSellingPrice = selling_price !== undefined ? selling_price : currentItem.selling_price;
-        
+
         if (finalSellingPrice <= finalCostPrice) {
           return res.status(400).json({
             success: false,
@@ -288,7 +313,7 @@ const inventoryController = {
             error: 'Selling price should be greater than cost price to ensure profit'
           });
         }
-        
+
         updateData.price_per_unit = finalSellingPrice; // For backward compatibility
       } else if (price_per_unit !== undefined) {
         // Backward compatibility
@@ -370,8 +395,8 @@ const inventoryController = {
         user_id: userId,
         stock_qty: { $lte: parseInt(threshold) }
       })
-      .sort({ stock_qty: 1 })
-      .populate('user_id', 'name shop_name');
+        .sort({ stock_qty: 1 })
+        .populate('user_id', 'name shop_name');
 
       res.status(200).json({
         success: true,

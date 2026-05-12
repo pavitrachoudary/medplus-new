@@ -13,7 +13,7 @@ import { signInWithGoogle, isConfigured } from '../config/supabase';
  */
 const LoginNew = () => {
   const { t } = useTranslation();
-  const [userType, setUserType] = useState('retailer'); // 'retailer', 'customer', or 'wholesaler'
+  const userType = 'retailer'; // 'retailer', 'customer', or 'wholesaler'
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [formData, setFormData] = useState({
@@ -39,13 +39,7 @@ const LoginNew = () => {
   };
 
   const handleTabChange = (type) => {
-    setUserType(type);
-    // Clear form when switching tabs
-    setFormData({
-      phone: '',
-      email: '',
-      password: ''
-    });
+    // Disabled: Only retailer allowed
   };
 
   const handleGoogleSignIn = async () => {
@@ -223,42 +217,7 @@ const LoginNew = () => {
           </p>
         </div>
 
-        {/* Tab Selection */}
-        <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm p-1 grid grid-cols-3 gap-1">
-          <button
-            type="button"
-            onClick={() => handleTabChange('retailer')}
-            className={`flex flex-col items-center justify-center space-y-1 py-2 px-2 rounded-md text-xs font-medium transition-all duration-200 ${userType === 'retailer'
-              ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-              : 'text-gray-600 dark:text-white hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800'
-              }`}
-          >
-            <Store className="h-4 w-4" />
-            <span>Retailer</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange('wholesaler')}
-            className={`flex flex-col items-center justify-center space-y-1 py-2 px-2 rounded-md text-xs font-medium transition-all duration-200 ${userType === 'wholesaler'
-              ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-              : 'text-gray-600 dark:text-white hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800'
-              }`}
-          >
-            <Package className="h-4 w-4" />
-            <span>Wholesaler</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange('customer')}
-            className={`flex flex-col items-center justify-center space-y-1 py-2 px-2 rounded-md text-xs font-medium transition-all duration-200 ${userType === 'customer'
-              ? 'bg-black dark:bg-white text-white dark:text-black shadow-md'
-              : 'text-gray-600 dark:text-white hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800'
-              }`}
-          >
-            <UserIcon className="h-4 w-4" />
-            <span>Customer</span>
-          </button>
-        </div>
+        {/* Tab Selection Removed */}
 
         {/* Login Form */}
         <form className="mt-6 sm:mt-8 space-y-4 sm:space-y-6 bg-white dark:bg-black border border-transparent dark:border-gray-800 rounded-lg shadow-md p-6 sm:p-8" onSubmit={handleSubmit}>

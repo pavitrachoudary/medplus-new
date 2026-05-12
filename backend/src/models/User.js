@@ -2,10 +2,10 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 /**
- * User Model - Core user schema for Smart Kirana business owners
- * Fields: name, phone, password, shop_name, language, upi_id
- * Used for authentication and business profile management
- * Future: Integration with AI services and WhatsApp communication
+ * User Model - Core user schema for Medical Store owners
+ * Fields: name, phone, password, shop_name, license_number, language, upi_id
+ * Used for authentication and medical store profile management
+ * Role: retailer (medical store owner)
  */
 const userSchema = new mongoose.Schema({
   name: {
@@ -46,14 +46,14 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['retailer', 'customer', 'wholesaler'],
+    enum: ['retailer'],
     default: 'retailer',
     required: [true, 'Role is required']
   },
   shop_name: {
     type: String,
     trim: true,
-    maxlength: [100, 'Shop name cannot exceed 100 characters']
+    maxlength: [150, 'Shop name cannot exceed 150 characters']
   },
   shop_description: {
     type: String,
@@ -64,8 +64,22 @@ const userSchema = new mongoose.Schema({
   business_type: {
     type: String,
     trim: true,
-    enum: ['Retail', 'Wholesale', 'Both', 'Other'],
-    default: 'Retail'
+    enum: ['Medical Store', 'Pharmacy', 'Hospital Pharmacy', 'Clinic Pharmacy'],
+    default: 'Medical Store'
+  },
+  license_number: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    maxlength: [50, 'License number cannot exceed 50 characters'],
+    default: ''
+  },
+  pharmacist_registration: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    maxlength: [50, 'Registration number cannot exceed 50 characters'],
+    default: ''
   },
   gst_number: {
     type: String,
@@ -97,7 +111,6 @@ const userSchema = new mongoose.Schema({
       default: ''
     }
   },
-  // Locality-based discovery fields (optional, backward-compatible)
   locality: {
     type: String,
     trim: true,
@@ -111,7 +124,6 @@ const userSchema = new mongoose.Schema({
     type: Number,
     default: null
   },
-  // GeoJSON location for distance-based queries
   location: {
     type: {
       type: String,
@@ -121,62 +133,6 @@ const userSchema = new mongoose.Schema({
     coordinates: {
       type: [Number], // [longitude, latitude]
       default: [0, 0]
-    }
-  },
-  // Wholesaler-specific fields
-  wholesalerProfile: {
-    businessName: {
-      type: String,
-      trim: true
-    },
-    businessType: {
-      type: String,
-      trim: true,
-      enum: ['Distributor', 'Manufacturer', 'Importer', 'Wholesaler', 'Supplier', ''],
-      default: ''
-    },
-    gstNumber: {
-      type: String,
-      trim: true,
-      uppercase: true
-    },
-    contactPerson: {
-      type: String,
-      trim: true
-    },
-    minOrderValue: {
-      type: Number,
-      default: 0
-    },
-    deliveryRadiusKm: {
-      type: Number,
-      default: 10
-    },
-    avgDeliveryTime: {
-      type: String,
-      default: '2-3 days'
-    },
-    paymentModes: {
-      type: [String],
-      enum: ['Cash', 'UPI', 'Credit', 'Bank Transfer', 'Card', 'Net Banking', 'Cheque'],
-      default: ['Cash', 'UPI']
-    },
-    description: {
-      type: String,
-      trim: true,
-      maxlength: [500, 'Description cannot exceed 500 characters'],
-      default: ''
-    },
-    isActive: {
-      type: Boolean,
-      default: true
-    },
-    // Wholesaler scoring for retailer discovery
-    score: {
-      priceScore: { type: Number, default: 0 },
-      deliveryScore: { type: Number, default: 0 },
-      reliabilityScore: { type: Number, default: 0 },
-      rating: { type: Number, default: 0 }
     }
   },
   avatar: {
@@ -194,7 +150,10 @@ const userSchema = new mongoose.Schema({
     trim: true,
     match: [/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/, 'Please enter a valid UPI ID']
   },
-  // Password reset fields
+  inventory_passcode: {
+    type: String,
+    default: 'STAFF123'
+  },
   resetPasswordToken: {
     type: String,
     default: null
@@ -203,7 +162,6 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
-  // Account lockout fields
   loginAttempts: {
     type: Number,
     default: 0
@@ -212,7 +170,6 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
-  // Google OAuth fields
   google_id: {
     type: String,
     sparse: true,
@@ -244,13 +201,11 @@ userSchema.virtual('profile').get(function () {
     avatar: this.avatar,
     language: this.language,
     upi_id: this.upi_id,
-    // Location fields
+    inventory_passcode: this.inventory_passcode,
     locality: this.locality,
     latitude: this.latitude,
     longitude: this.longitude,
     has_gps: !!(this.latitude && this.longitude),
-    // Wholesaler profile (if applicable)
-    wholesalerProfile: this.role === 'wholesaler' ? this.wholesalerProfile : undefined,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt
   };
@@ -263,7 +218,7 @@ userSchema.pre('save', async function (next) {
     if (this.latitude && this.longitude) {
       this.location = {
         type: 'Point',
-        coordinates: [this.longitude, this.latitude] // [lng, lat] order for GeoJSON
+        coordinates: [this.longitude, this.latitude]
       };
     }
   }
@@ -272,7 +227,6 @@ userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
 
   try {
-    // Hash password with cost of 12
     const salt = await bcrypt.genSalt(12);
     this.password = await bcrypt.hash(this.password, salt);
     next();
@@ -293,7 +247,6 @@ userSchema.methods.isLocked = function () {
 
 // Increment login attempts
 userSchema.methods.incLoginAttempts = async function () {
-  // If lock has expired, reset attempts
   if (this.lockUntil && this.lockUntil < Date.now()) {
     return this.updateOne({
       $set: { loginAttempts: 1 },
@@ -303,9 +256,8 @@ userSchema.methods.incLoginAttempts = async function () {
 
   const updates = { $inc: { loginAttempts: 1 } };
 
-  // Lock account after 5 failed attempts
   if (this.loginAttempts + 1 >= 5 && !this.isLocked()) {
-    updates.$set = { lockUntil: Date.now() + 30 * 60 * 1000 }; // 30 minutes
+    updates.$set = { lockUntil: Date.now() + 30 * 60 * 1000 };
   }
 
   return this.updateOne(updates);
@@ -326,12 +278,11 @@ userSchema.methods.toJSON = function () {
   return userObject;
 };
 
-// Locality-based discovery indexes for retailers
+// Indexes
 userSchema.index({ locality: 1 });
 userSchema.index({ 'address.pincode': 1 });
 userSchema.index({ 'address.city': 1 });
-userSchema.index({ role: 1, locality: 1 }); // Compound index for retailer discovery
-// Geospatial index for distance-based queries
+userSchema.index({ role: 1, locality: 1 });
 userSchema.index({ location: '2dsphere' });
 
 module.exports = mongoose.model('User', userSchema);

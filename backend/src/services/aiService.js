@@ -11,7 +11,7 @@ class AIService {
     this.elevenlabsKey = process.env.ELEVENLABS_API_KEY;
     this.deepgramKey = process.env.DEEPGRAM_API_KEY;
     this.stabilityKey = process.env.STABILITY_API_KEY; // For image generation
-    
+
     // API endpoints
     this.openaiEndpoint = 'https://api.openai.com/v1';
     this.elevenlabsEndpoint = 'https://api.elevenlabs.io/v1';
@@ -193,7 +193,7 @@ User Question: ${userMessage}
 
       // Image is base64 encoded
       const imageBase64 = response.data.artifacts[0].base64;
-      
+
       return {
         success: true,
         imageUrl: `data:image/png;base64,${imageBase64}`,
@@ -273,7 +273,7 @@ User Question: ${userMessage}
 
       // Convert to base64 for frontend
       const audioBase64 = Buffer.from(response.data).toString('base64');
-      
+
       return {
         success: true,
         audioUrl: `data:audio/mpeg;base64,${audioBase64}`,
@@ -337,7 +337,7 @@ User Question: ${userMessage}
       response = `📦 **Inventory Overview**\n\n`;
       response += `• Total Items: ${businessContext.inventoryCount || 0}\n`;
       response += `• Low Stock Items: ${businessContext.lowStockItems || 0}\n\n`;
-      response += businessContext.lowStockItems > 0 
+      response += businessContext.lowStockItems > 0
         ? '⚠️ You have items running low on stock. Consider restocking soon!'
         : '✅ All items are well stocked.';
       suggestions = ['Show inventory list', 'Add new item', 'Update stock'];

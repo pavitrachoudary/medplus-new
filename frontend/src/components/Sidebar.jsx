@@ -4,15 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard,
   ShoppingCart,
-  Receipt,
-  Package,
-  Users,
-  Brain,
-  Truck,
-  BarChart3,
-  MessageSquare,
-  Tag,
-  TrendingDown
+  Package
 } from 'lucide-react';
 
 /**
@@ -25,13 +17,7 @@ const Sidebar = ({ isOpen, onClose }) => {
   const menu = [
     { name: t('nav.dashboard'), href: '/dashboard', icon: LayoutDashboard },
     { name: t('nav.sales'), href: '/dashboard/sales', icon: ShoppingCart },
-    { name: t('nav.expenses'), href: '/dashboard/expenses', icon: Receipt },
     { name: t('nav.inventory'), href: '/dashboard/inventory', icon: Package },
-    { name: t('nav.customers'), href: '/dashboard/customers', icon: Users },
-    { name: 'Discount Campaigns', href: '/dashboard/discount-campaigns', icon: TrendingDown },
-    { name: 'Wholesalers', href: '/dashboard/wholesalers', icon: Truck },
-    { name: t('nav.aiInsights'), href: '/dashboard/ai', icon: Brain },
-    { name: t('nav.analytics'), href: '/dashboard/analytics', icon: BarChart3 },
   ];
 
   return (
@@ -49,7 +35,7 @@ const Sidebar = ({ isOpen, onClose }) => {
           const Icon = item.icon;
           // Only match exact path for dashboard, allow partial match for others
           const isExactMatch = item.href === '/dashboard';
-          
+
           return (
             <NavLink
               key={item.name}

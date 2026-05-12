@@ -2,7 +2,6 @@ const crypto = require('crypto');
 const asyncHandler = require('express-async-handler');
 const nodemailer = require('nodemailer');
 const User = require('../models/User');
-const CustomerUser = require('../models/CustomerUser');
 
 /**
  * Password Reset Controller
@@ -94,7 +93,7 @@ const forgotPasswordRetailer = asyncHandler(async (req, res) => {
         <table role="presentation" style="width: 600px; background-color: #ffffff; border-radius: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
           <tr>
             <td style="padding: 40px; text-align: center; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); border-radius: 16px 16px 0 0;">
-              <h1 style="margin: 0; color: #ffffff; font-size: 32px;">🔐 Smart Kirana</h1>
+              <h1 style="margin: 0; color: #ffffff; font-size: 32px;">🔐 MediTrack</h1>
               <p style="margin: 10px 0 0 0; color: #dbeafe; font-size: 16px;">Password Reset Request</p>
             </td>
           </tr>

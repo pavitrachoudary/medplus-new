@@ -1,10 +1,9 @@
 const mongoose = require('mongoose');
 
 /**
- * Inventory Model - Stock management for business items
- * Fields: user_id, item_name, stock_qty, price_per_unit
- * Used for tracking inventory levels and stock management
- * Future: Integration with AI for demand forecasting and low stock alerts
+ * Inventory Model - Medicine inventory management for pharmacy
+ * Fields: user_id, medicine_name, expiry_date, quantity, cost_price, selling_price, cause, how_to_use, side_effects, disclaimer, prescription_required
+ * Used for tracking medicine inventory levels and stock management
  */
 const inventorySchema = new mongoose.Schema({
   user_id: {
@@ -12,26 +11,36 @@ const inventorySchema = new mongoose.Schema({
     ref: 'User',
     required: [true, 'User ID is required']
   },
+  // Medicine Name (previously item_name)
   item_name: {
     type: String,
-    required: [true, 'Item name is required'],
+    required: [true, 'Medicine name is required'],
     trim: true,
-    maxlength: [100, 'Item name cannot exceed 100 characters']
+    maxlength: [200, 'Medicine name cannot exceed 200 characters']
   },
+  medicine_name: {
+    type: String,
+    trim: true,
+    maxlength: [200, 'Medicine name cannot exceed 200 characters']
+  },
+  // Quantity (previously stock_qty)
   stock_qty: {
     type: Number,
-    required: [true, 'Stock quantity is required'],
-    min: [0, 'Stock quantity cannot be negative'],
+    required: [true, 'Quantity is required'],
+    min: [0, 'Quantity cannot be negative'],
     default: 0
-    // Supports fractional quantities (e.g., 2.5 kg, 0.25 litre)
+  },
+  quantity: {
+    type: Number,
+    min: [0, 'Quantity cannot be negative']
   },
   unit: {
     type: String,
-    enum: ['kg', 'litre', 'piece'],
+    enum: ['tablet', 'capsule', 'bottle', 'strip', 'piece', 'ml', 'mg', 'kg', 'litre'],
     default: 'piece',
     trim: true
-    // Base unit for the item (all quantities stored in this unit)
   },
+  // Pricing
   price_per_unit: {
     type: Number,
     required: [true, 'Price per unit is required'],
@@ -45,17 +54,42 @@ const inventorySchema = new mongoose.Schema({
   selling_price: {
     type: Number,
     required: [true, 'Selling price is required'],
-    min: [0, 'Selling price cannot be negative'],
-    validate: {
-      validator: function(value) {
-        // Only validate if both cost_price and selling_price are set
-        if (this.cost_price && value) {
-          return value > this.cost_price;
-        }
-        return true;
-      },
-      message: 'Selling price must be higher than cost price to ensure profit'
-    }
+    min: [0, 'Selling price cannot be negative']
+  },
+  // Medicine-specific fields
+  expiry_date: {
+    type: Date,
+    required: [true, 'Expiry date is required']
+  },
+  cause: {
+    type: String,
+    required: [true, 'Cause/Usage is required'],
+    trim: true,
+    maxlength: [500, 'Cause cannot exceed 500 characters']
+  },
+  how_to_use: {
+    type: String,
+    required: [true, 'How to use is required'],
+    trim: true,
+    maxlength: [1000, 'How to use cannot exceed 1000 characters']
+  },
+  side_effects: {
+    type: String,
+    required: [true, 'Side effects are required'],
+    trim: true,
+    maxlength: [1000, 'Side effects cannot exceed 1000 characters']
+  },
+  disclaimer: {
+    type: String,
+    required: [true, 'Disclaimer is required'],
+    trim: true,
+    maxlength: [500, 'Disclaimer cannot exceed 500 characters'],
+    default: 'Consult a doctor before prolonged use'
+  },
+  prescription_required: {
+    type: Boolean,
+    required: [true, 'Prescription requirement must be specified'],
+    default: false
   },
   min_stock_level: {
     type: Number,
@@ -65,27 +99,20 @@ const inventorySchema = new mongoose.Schema({
   category: {
     type: String,
     enum: [
-      'Electronics',
-      'Clothing',
-      'Food & Beverages',
-      'Beverages',
-      'Snacks',
-      'Dairy',
-      'Grains & Pulses',
-      'Grains & Oils',
-      'Veg & Fruits',
-      'Spices & Masalas',
-      'Spices',
-      'Home & Garden',
-      'Sports',
-      'Beauty & Health',
-      'Personal Care',
-      'Household Supplies',
-      'Household',
-      'Cleaning',
-      'Kitchen Essentials',
-      'Automotive',
-      'Office Supplies',
+      'Analgesics',
+      'Antibiotics',
+      'Antivirals',
+      'Antifungals',
+      'Antihistamines',
+      'Antipyretics',
+      'Cardiovascular',
+      'Dermatology',
+      'Diabetes',
+      'Gastrointestinal',
+      'Respiratory',
+      'Vitamins & Supplements',
+      'First Aid',
+      'Baby Care',
       'Other'
     ],
     default: 'Other',
@@ -94,11 +121,7 @@ const inventorySchema = new mongoose.Schema({
   description: {
     type: String,
     trim: true,
-    maxlength: [255, 'Description cannot exceed 255 characters']
-  },
-  expiry_date: {
-    type: Date,
-    default: null
+    maxlength: [500, 'Description cannot exceed 500 characters']
   },
   expected_usage_days: {
     type: Number,
@@ -141,8 +164,32 @@ const inventorySchema = new mongoose.Schema({
 inventorySchema.index({ user_id: 1, item_name: 1 }, { unique: true });
 inventorySchema.index({ user_id: 1, stock_qty: 1 });
 
+// Pre-save middleware to sync medicine fields
+inventorySchema.pre('save', function (next) {
+  // Sync medicine_name with item_name
+  if (this.medicine_name && !this.item_name) {
+    this.item_name = this.medicine_name;
+  } else if (this.item_name && !this.medicine_name) {
+    this.medicine_name = this.item_name;
+  }
+
+  // Sync quantity with stock_qty
+  if (this.quantity && !this.stock_qty) {
+    this.stock_qty = this.quantity;
+  } else if (this.stock_qty && !this.quantity) {
+    this.quantity = this.stock_qty;
+  }
+
+  // Ensure price_per_unit matches selling_price
+  if (this.selling_price) {
+    this.price_per_unit = this.selling_price;
+  }
+
+  next();
+});
+
 // Virtual for inventory summary
-inventorySchema.virtual('summary').get(function() {
+inventorySchema.virtual('summary').get(function () {
   return {
     id: this._id,
     item_name: this.item_name,
@@ -159,24 +206,24 @@ inventorySchema.virtual('summary').get(function() {
 });
 
 // Virtual for profit margin calculation
-inventorySchema.virtual('profitMargin').get(function() {
+inventorySchema.virtual('profitMargin').get(function () {
   if (this.selling_price === 0) return 0;
   return ((this.selling_price - this.cost_price) / this.selling_price * 100).toFixed(2);
 });
 
 // Virtual for low stock check
-inventorySchema.virtual('isLowStock').get(function() {
+inventorySchema.virtual('isLowStock').get(function () {
   return this.stock_qty <= this.min_stock_level; // Compare against user-defined minimum stock level
 });
 
 // Virtual for expiry status
-inventorySchema.virtual('expiryStatus').get(function() {
+inventorySchema.virtual('expiryStatus').get(function () {
   if (!this.expiry_date) return null;
-  
+
   const now = new Date();
   const expiryDate = new Date(this.expiry_date);
   const daysUntilExpiry = Math.ceil((expiryDate - now) / (1000 * 60 * 60 * 24));
-  
+
   if (daysUntilExpiry < 0) {
     return { status: 'expired', daysUntilExpiry, severity: 'critical' };
   } else if (daysUntilExpiry <= 7) {
@@ -189,19 +236,19 @@ inventorySchema.virtual('expiryStatus').get(function() {
 });
 
 // Virtual for checking if item is expiring soon (within 7 days)
-inventorySchema.virtual('isExpiringSoon').get(function() {
+inventorySchema.virtual('isExpiringSoon').get(function () {
   if (!this.expiry_date) return false;
   const expiryStatus = this.expiryStatus;
   return expiryStatus && (expiryStatus.status === 'expiring_soon' || expiryStatus.status === 'expired');
 });
 
 // Virtual for slow velocity check (less than 1 unit per week)
-inventorySchema.virtual('isSlowMoving').get(function() {
+inventorySchema.virtual('isSlowMoving').get(function () {
   return this.sales_velocity < 1;
 });
 
 // Virtual for final selling price (with discount applied)
-inventorySchema.virtual('finalPrice').get(function() {
+inventorySchema.virtual('finalPrice').get(function () {
   if (this.active_discount > 0 && this.discounted_price) {
     return this.discounted_price;
   }

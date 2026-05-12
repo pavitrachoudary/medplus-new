@@ -1,5 +1,4 @@
 const Notification = require('../models/Notification');
-const CustomerUser = require('../models/CustomerUser');
 
 /**
  * Notification Controller - Manage user notifications
